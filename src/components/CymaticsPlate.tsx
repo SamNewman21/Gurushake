@@ -1,0 +1,158 @@
+import { useEffect, useRef } from 'react'
+import * as THREE from 'three'
+import { ChladniEngine } from '../lib/ChladniEngine'
+
+interface Props {
+  n: number
+  m: number
+  frequency: number
+  isPlaying: boolean
+  particleCount: number
+  particleColor: string
+}
+
+export const CymaticsPlate = ({ n, m, frequency, isPlaying, particleCount, particleColor }: Props) => {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const engineRef = useRef(new ChladniEngine(n, m))
+  const freqRef = useRef(frequency)
+  const materialRef = useRef<THREE.PointsMaterial | null>(null)
+  
+  // Keep refs in sync
+  useEffect(() => {
+    engineRef.current.setModes(n, m)
+  }, [n, m])
+
+  useEffect(() => {
+    freqRef.current = frequency
+  }, [frequency])
+
+  // Dynamic particle color update
+  useEffect(() => {
+    if (materialRef.current) {
+      materialRef.current.color.set(particleColor)
+    }
+  }, [particleColor])
+
+  // Dynamic particle visibility and clear board on frequency 0
+  useEffect(() => {
+    if (materialRef.current) {
+      materialRef.current.opacity = (frequency === 0 || !isPlaying) ? 0 : 0.75
+    }
+  }, [frequency, isPlaying])
+
+  useEffect(() => {
+    if (!containerRef.current) return
+
+    const container = containerRef.current
+    const rect = container.getBoundingClientRect()
+    const width = rect.width || 800
+    const height = rect.height || 800
+
+    // Scene setup
+    const scene = new THREE.Scene()
+    const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 1000)
+    camera.position.z = 3.2
+    
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    renderer.setPixelRatio(window.devicePixelRatio)
+    renderer.setSize(width, height)
+    container.appendChild(renderer.domElement)
+
+    // Plate
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.1, 2.1),
+      new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.8 })
+    )
+    scene.add(plate)
+
+    // Particles
+    const geometry = new THREE.BufferGeometry()
+    const posArray = new Float32Array(particleCount * 3)
+    for (let i = 0; i < particleCount; i++) {
+      posArray[i * 3] = (Math.random() - 0.5) * 2
+      posArray[i * 3 + 1] = (Math.random() - 0.5) * 2
+      posArray[i * 3 + 2] = 0.01
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3))
+    
+    const pointsMaterial = new THREE.PointsMaterial({ 
+      color: new THREE.Color(particleColor), 
+      size: 0.75, 
+      sizeAttenuation: false, 
+      transparent: true, 
+      opacity: frequency === 0 ? 0 : 0.75,
+      blending: THREE.AdditiveBlending 
+    })
+    materialRef.current = pointsMaterial
+
+    const particles = new THREE.Points(geometry, pointsMaterial)
+    particles.visible = frequency > 0
+    scene.add(particles)
+
+    let frameId: number
+    const animate = () => {
+      if (isPlaying) {
+        const positions = geometry.attributes.position.array as Float32Array
+        const engine = engineRef.current
+        const freq = freqRef.current
+
+        // Physics scaling: higher frequency = more energy/jitter
+        // We use a dampened power scale for aesthetic stability
+        const physicsScale = Math.pow(freq / 200, 0.35)
+        const vScale = 0.015 * physicsScale
+        const jBase = 0.004 * physicsScale
+        const jIntense = 0.006 * physicsScale
+
+        for (let i = 0; i < particleCount; i++) {
+          const x = positions[i * 3]
+          const y = positions[i * 3 + 1]
+          
+          const intensity = engine.getVibrationAt(x, y)
+          const { dx, dy } = engine.getGradientAt(x, y)
+          
+          // Move toward nodes
+          positions[i * 3] -= dx * vScale * intensity
+          positions[i * 3 + 1] -= dy * vScale * intensity
+
+          // Jitter
+          const jitter = jBase + (jIntense * intensity)
+          positions[i * 3] += (Math.random() - 0.5) * jitter
+          positions[i * 3 + 1] += (Math.random() - 0.5) * jitter
+
+          // Bounds
+          if (positions[i * 3] > 1) positions[i * 3] = 0.99
+          if (positions[i * 3] < -1) positions[i * 3] = -0.99
+          if (positions[i * 3 + 1] > 1) positions[i * 3 + 1] = 0.99
+          if (positions[i * 3 + 1] < -1) positions[i * 3 + 1] = -0.99
+        }
+        geometry.attributes.position.needsUpdate = true
+        particles.rotation.z += 0.001 // Constant rotation for proof of life
+      }
+
+      renderer.render(scene, camera)
+      frameId = requestAnimationFrame(animate)
+    }
+
+    animate()
+
+    const handleResize = () => {
+      const r = container.getBoundingClientRect()
+      renderer.setSize(r.width, r.height)
+      camera.aspect = r.width / r.height
+      camera.updateProjectionMatrix()
+    }
+    window.addEventListener('resize', handleResize)
+
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      cancelAnimationFrame(frameId)
+      renderer.dispose()
+      geometry.dispose()
+      if (container.contains(renderer.domElement)) {
+        container.removeChild(renderer.domElement)
+      }
+    }
+  }, [particleCount, isPlaying]) // Re-create on count or playback toggle for robustness
+
+  return <div ref={containerRef} className="w-full h-full" />
+}
