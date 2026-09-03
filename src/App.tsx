@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw } from 'lucide-react'
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { audioEngine } from './lib/AudioEngine'
 import { videoRecorder, VideoRecorder } from './lib/VideoRecorder'
@@ -105,6 +105,9 @@ function App() {
   // Video Recording & Export state
   const [isRecording, setIsRecording] = useState<boolean>(false)
   const [recordingSeconds, setRecordingSeconds] = useState<number>(0)
+
+  // Plate Motion: default false (centered, vibrating only)
+  const [isRotating, setIsRotating] = useState<boolean>(false)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const stageVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -732,6 +735,7 @@ function App() {
             isPlaying={isPlaying} 
             particleCount={particleCount}
             particleColor={particleColor}
+            isRotating={isRotating}
             onCanvasReady={(canvas) => {
               cymaticsCanvasRef.current = canvas
             }}
@@ -857,6 +861,23 @@ function App() {
             </div>
           </section>
 
+          {/* Plate Motion / Rotation Mode */}
+          <section className="control-group">
+            <div className="control-header">
+              <div className="group-title" style={{ margin: 0 }}>
+                <RotateCw size={14} className={isRotating ? 'animate-spin-slow' : ''} />
+                <span>Plate Motion</span>
+              </div>
+              <button 
+                onClick={() => setIsRotating(!isRotating)}
+                className={`toggle-badge ${isRotating ? 'active' : ''}`}
+                title={isRotating ? "Click to Keep Centered (No Rotation)" : "Click to Enable Slow Rotation"}
+              >
+                {isRotating ? 'SLOW ROTATE' : 'CENTERED (STATIC)'}
+              </button>
+            </div>
+          </section>
+
           {/* Volume Section */}
           <section className="control-group">
             <div className="control-header">
@@ -897,6 +918,18 @@ function App() {
               title="Reset Particles"
             >
               <RefreshCw size={18} />
+            </button>
+            <button 
+              onClick={() => setIsRotating(!isRotating)}
+              className={`reset-btn ${isRotating ? 'active' : ''}`}
+              title={isRotating ? "Rotation: ON (Click for Centered Static)" : "Rotation: OFF (Centered Static Vibration)"}
+              style={{
+                borderColor: isRotating ? '#00f3ff' : undefined,
+                color: isRotating ? '#00f3ff' : undefined,
+                background: isRotating ? 'rgba(0, 243, 255, 0.15)' : undefined
+              }}
+            >
+              <RotateCw size={18} className={isRotating ? 'animate-spin-slow' : ''} />
             </button>
           </div>
         </div>

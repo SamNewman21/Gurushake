@@ -9,14 +9,26 @@ interface Props {
   isPlaying: boolean
   particleCount: number
   particleColor: string
+  isRotating?: boolean
   onCanvasReady?: (canvas: HTMLCanvasElement) => void
 }
 
-export const CymaticsPlate = ({ n, m, frequency, isPlaying, particleCount, particleColor, onCanvasReady }: Props) => {
+export const CymaticsPlate = ({
+  n,
+  m,
+  frequency,
+  isPlaying,
+  particleCount,
+  particleColor,
+  isRotating = false,
+  onCanvasReady
+}: Props) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef(new ChladniEngine(n, m))
   const freqRef = useRef(frequency)
   const materialRef = useRef<THREE.PointsMaterial | null>(null)
+  const particlesRef = useRef<THREE.Points | null>(null)
+  const isRotatingRef = useRef(isRotating)
   
   // Keep refs in sync
   useEffect(() => {
@@ -26,6 +38,13 @@ export const CymaticsPlate = ({ n, m, frequency, isPlaying, particleCount, parti
   useEffect(() => {
     freqRef.current = frequency
   }, [frequency])
+
+  useEffect(() => {
+    isRotatingRef.current = isRotating
+    if (!isRotating && particlesRef.current) {
+      particlesRef.current.rotation.z = 0
+    }
+  }, [isRotating])
 
   // Dynamic particle color update
   useEffect(() => {
@@ -89,6 +108,8 @@ export const CymaticsPlate = ({ n, m, frequency, isPlaying, particleCount, parti
 
     const particles = new THREE.Points(geometry, pointsMaterial)
     particles.visible = frequency > 0
+    particles.rotation.z = 0
+    particlesRef.current = particles
     scene.add(particles)
 
     let frameId: number
@@ -128,7 +149,13 @@ export const CymaticsPlate = ({ n, m, frequency, isPlaying, particleCount, parti
           if (positions[i * 3 + 1] < -1) positions[i * 3 + 1] = -0.99
         }
         geometry.attributes.position.needsUpdate = true
-        particles.rotation.z += 0.001 // Constant rotation for proof of life
+
+        // Only rotate if user has enabled rotation; otherwise keep centered
+        if (isRotatingRef.current) {
+          particles.rotation.z += 0.001
+        } else {
+          particles.rotation.z = 0
+        }
       }
 
       renderer.render(scene, camera)
@@ -154,7 +181,7 @@ export const CymaticsPlate = ({ n, m, frequency, isPlaying, particleCount, parti
         container.removeChild(renderer.domElement)
       }
     }
-  }, [particleCount, isPlaying]) // Re-create on count or playback toggle for robustness
+  }, [particleCount, isPlaying])
 
   return <div ref={containerRef} className="w-full h-full" />
 }
