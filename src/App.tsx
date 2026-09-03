@@ -849,11 +849,11 @@ function App() {
                 <span className="control-label">Pulse Tempo</span>
                 <span className="tempo-indicator">
                   {isPulsing && <span className="tempo-dot animate-pulse" />}
-                  <span>{pulseTempoBpm} BPM ({(60 / pulseTempoBpm).toFixed(1)}s)</span>
+                  <span>{pulseTempoBpm} BPM ({(60 / pulseTempoBpm).toFixed(2)}s)</span>
                 </span>
               </div>
               <input 
-                type="range" min="20" max="180" step="5"
+                type="range" min="20" max="360" step="5"
                 value={pulseTempoBpm}
                 onChange={(e) => setPulseTempoBpm(parseInt(e.target.value))}
               />
@@ -861,7 +861,7 @@ function App() {
 
             {/* Tempo Presets */}
             <div className="preset-grid">
-              {[30, 60, 100].map((bpm) => (
+              {[60, 180, 360].map((bpm) => (
                 <button 
                   key={bpm}
                   onClick={() => setPulseTempoBpm(bpm)}
