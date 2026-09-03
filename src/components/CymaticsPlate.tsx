@@ -10,6 +10,9 @@ interface Props {
   particleCount: number
   particleColor: string
   isRotating?: boolean
+  isPulsing?: boolean
+  pulseTempoBpm?: number
+  manualPulseTrigger?: number
   onCanvasReady?: (canvas: HTMLCanvasElement) => void
 }
 
@@ -21,6 +24,9 @@ export const CymaticsPlate = ({
   particleCount,
   particleColor,
   isRotating = false,
+  isPulsing = false,
+  pulseTempoBpm = 60,
+  manualPulseTrigger = 0,
   onCanvasReady
 }: Props) => {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -28,7 +34,11 @@ export const CymaticsPlate = ({
   const freqRef = useRef(frequency)
   const materialRef = useRef<THREE.PointsMaterial | null>(null)
   const particlesRef = useRef<THREE.Points | null>(null)
+  const geometryRef = useRef<THREE.BufferGeometry | null>(null)
   const isRotatingRef = useRef(isRotating)
+  const isPulsingRef = useRef(isPulsing)
+  const pulseTempoBpmRef = useRef(pulseTempoBpm)
+  const lastPulseTimeRef = useRef(Date.now())
   
   // Keep refs in sync
   useEffect(() => {
@@ -45,6 +55,30 @@ export const CymaticsPlate = ({
       particlesRef.current.rotation.z = 0
     }
   }, [isRotating])
+
+  useEffect(() => {
+    isPulsingRef.current = isPulsing
+    if (isPulsing) {
+      lastPulseTimeRef.current = Date.now()
+    }
+  }, [isPulsing])
+
+  useEffect(() => {
+    pulseTempoBpmRef.current = pulseTempoBpm
+  }, [pulseTempoBpm])
+
+  // Manual Pulse Trigger
+  useEffect(() => {
+    if (manualPulseTrigger && manualPulseTrigger > 0 && geometryRef.current) {
+      const positions = geometryRef.current.attributes.position.array as Float32Array
+      for (let i = 0; i < particleCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 2
+        positions[i * 3 + 1] = (Math.random() - 0.5) * 2
+        positions[i * 3 + 2] = 0.01
+      }
+      geometryRef.current.attributes.position.needsUpdate = true
+    }
+  }, [manualPulseTrigger, particleCount])
 
   // Dynamic particle color update
   useEffect(() => {
@@ -95,6 +129,7 @@ export const CymaticsPlate = ({
       posArray[i * 3 + 2] = 0.01
     }
     geometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3))
+    geometryRef.current = geometry
     
     const pointsMaterial = new THREE.PointsMaterial({ 
       color: new THREE.Color(particleColor), 
@@ -118,6 +153,19 @@ export const CymaticsPlate = ({
         const positions = geometry.attributes.position.array as Float32Array
         const engine = engineRef.current
         const freq = freqRef.current
+
+        // Check for pulse beat (tempo interval)
+        const now = Date.now()
+        const bpm = pulseTempoBpmRef.current || 60
+        const intervalMs = (60 / bpm) * 1000
+        if (isPulsingRef.current && (now - lastPulseTimeRef.current >= intervalMs)) {
+          lastPulseTimeRef.current = now
+          for (let i = 0; i < particleCount; i++) {
+            positions[i * 3] = (Math.random() - 0.5) * 2
+            positions[i * 3 + 1] = (Math.random() - 0.5) * 2
+            positions[i * 3 + 2] = 0.01
+          }
+        }
 
         // Physics scaling: higher frequency = more energy/jitter
         const physicsScale = Math.pow(freq / 200, 0.35)
@@ -196,6 +244,7 @@ export const CymaticsPlate = ({
       cancelAnimationFrame(frameId)
       renderer.dispose()
       geometry.dispose()
+      geometryRef.current = null
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement)
       }

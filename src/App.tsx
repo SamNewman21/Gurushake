@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles } from 'lucide-react'
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { audioEngine } from './lib/AudioEngine'
 import { videoRecorder, VideoRecorder } from './lib/VideoRecorder'
@@ -108,6 +108,11 @@ function App() {
 
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
+
+  // Rhythmic Pulse & Tempo state
+  const [isPulsing, setIsPulsing] = useState<boolean>(false)
+  const [pulseTempoBpm, setPulseTempoBpm] = useState<number>(60)
+  const [manualPulseTrigger, setManualPulseTrigger] = useState<number>(0)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const stageVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -736,6 +741,9 @@ function App() {
             particleCount={particleCount}
             particleColor={particleColor}
             isRotating={isRotating}
+            isPulsing={isPulsing}
+            pulseTempoBpm={pulseTempoBpm}
+            manualPulseTrigger={manualPulseTrigger}
             onCanvasReady={(canvas) => {
               cymaticsCanvasRef.current = canvas
             }}
@@ -802,6 +810,71 @@ function App() {
                 value={particleCount} 
                 onChange={(e) => setParticleCount(parseInt(e.target.value))} 
               />
+            </div>
+          </section>
+
+          {/* Rhythmic Pulse Card */}
+          <section className={`pulse-card ${isPulsing ? 'active' : ''}`}>
+            <div className="control-header">
+              <div className="group-title" style={{ margin: 0, color: isPulsing ? '#ff7700' : undefined }}>
+                <Activity size={14} className={isPulsing ? 'animate-pulse' : ''} />
+                <span>Rhythmic Pulse</span>
+              </div>
+              <button 
+                onClick={() => setIsPulsing(!isPulsing)}
+                className={`toggle-badge ${isPulsing ? 'active' : ''}`}
+                style={{
+                  background: isPulsing ? '#ff7700' : undefined,
+                  color: isPulsing ? '#000000' : undefined,
+                  borderColor: isPulsing ? '#ff7700' : undefined
+                }}
+              >
+                {isPulsing ? 'PULSE ON' : 'PULSE OFF'}
+              </button>
+            </div>
+
+            {/* Manual Trigger Button */}
+            <button 
+              onClick={() => setManualPulseTrigger(Date.now())}
+              className="pulse-trigger-btn"
+              title="Scatter particles now (exact dispersion effect)"
+            >
+              <Sparkles size={14} />
+              <span>PULSE NOW</span>
+            </button>
+
+            {/* Tempo Slider */}
+            <div className="control-item" style={{ marginTop: '0.2rem' }}>
+              <div className="control-header">
+                <span className="control-label">Pulse Tempo</span>
+                <span className="tempo-indicator">
+                  {isPulsing && <span className="tempo-dot animate-pulse" />}
+                  <span>{pulseTempoBpm} BPM ({(60 / pulseTempoBpm).toFixed(1)}s)</span>
+                </span>
+              </div>
+              <input 
+                type="range" min="20" max="180" step="5"
+                value={pulseTempoBpm}
+                onChange={(e) => setPulseTempoBpm(parseInt(e.target.value))}
+              />
+            </div>
+
+            {/* Tempo Presets */}
+            <div className="preset-grid">
+              {[30, 60, 100].map((bpm) => (
+                <button 
+                  key={bpm}
+                  onClick={() => setPulseTempoBpm(bpm)}
+                  className={`preset-btn ${pulseTempoBpm === bpm ? 'active' : ''}`}
+                  style={{
+                    borderColor: pulseTempoBpm === bpm ? '#ff7700' : undefined,
+                    background: pulseTempoBpm === bpm ? '#ff7700' : undefined,
+                    color: pulseTempoBpm === bpm ? '#000000' : undefined
+                  }}
+                >
+                  {bpm} BPM
+                </button>
+              ))}
             </div>
           </section>
 
