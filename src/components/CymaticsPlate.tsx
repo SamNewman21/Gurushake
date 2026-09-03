@@ -65,21 +65,21 @@ export const CymaticsPlate = ({
 
     const container = containerRef.current
     const rect = container.getBoundingClientRect()
-    const width = rect.width || 800
-    const height = rect.height || 800
+    const width = Math.max(10, Math.floor(rect.width || 500))
+    const height = Math.max(10, Math.floor(rect.height || 500))
 
     // Scene setup
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 1000)
-    camera.position.z = 3.2
+    camera.position.z = 3.4
     
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
-    renderer.setPixelRatio(window.devicePixelRatio)
-    renderer.setSize(width, height)
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.setSize(width, height, false)
     container.appendChild(renderer.domElement)
     onCanvasReady?.(renderer.domElement)
 
-    // Plate
+    // Plate geometry (2.1 x 2.1)
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(2.1, 2.1),
       new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.8 })
@@ -120,7 +120,6 @@ export const CymaticsPlate = ({
         const freq = freqRef.current
 
         // Physics scaling: higher frequency = more energy/jitter
-        // We use a dampened power scale for aesthetic stability
         const physicsScale = Math.pow(freq / 200, 0.35)
         const vScale = 0.015 * physicsScale
         const jBase = 0.004 * physicsScale
@@ -164,16 +163,36 @@ export const CymaticsPlate = ({
 
     animate()
 
-    const handleResize = () => {
-      const r = container.getBoundingClientRect()
-      renderer.setSize(r.width, r.height)
-      camera.aspect = r.width / r.height
+    // Responsive sizing observer
+    const updateSize = () => {
+      if (!containerRef.current) return
+      const r = containerRef.current.getBoundingClientRect()
+      const w = Math.floor(r.width)
+      const h = Math.floor(r.height)
+      if (w <= 0 || h <= 0) return
+
+      renderer.setSize(w, h, false)
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+
+      camera.aspect = w / h
+      // Ensure the square plate (2.1 x 2.1) is always fully visible with comfortable margins
+      const baseDistance = 3.4
+      if (w < h) {
+        camera.position.z = baseDistance * (h / w)
+      } else {
+        camera.position.z = baseDistance
+      }
       camera.updateProjectionMatrix()
     }
-    window.addEventListener('resize', handleResize)
+
+    const resizeObserver = new ResizeObserver(() => {
+      updateSize()
+    })
+    resizeObserver.observe(container)
+    updateSize()
 
     return () => {
-      window.removeEventListener('resize', handleResize)
+      resizeObserver.disconnect()
       cancelAnimationFrame(frameId)
       renderer.dispose()
       geometry.dispose()
@@ -183,5 +202,5 @@ export const CymaticsPlate = ({
     }
   }, [particleCount, isPlaying])
 
-  return <div ref={containerRef} className="w-full h-full" />
+  return <div ref={containerRef} className="plate-canvas-container" />
 }
