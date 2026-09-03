@@ -9,9 +9,10 @@ interface Props {
   isPlaying: boolean
   particleCount: number
   particleColor: string
+  onCanvasReady?: (canvas: HTMLCanvasElement) => void
 }
 
-export const CymaticsPlate = ({ n, m, frequency, isPlaying, particleCount, particleColor }: Props) => {
+export const CymaticsPlate = ({ n, m, frequency, isPlaying, particleCount, particleColor, onCanvasReady }: Props) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const engineRef = useRef(new ChladniEngine(n, m))
   const freqRef = useRef(frequency)
@@ -53,10 +54,11 @@ export const CymaticsPlate = ({ n, m, frequency, isPlaying, particleCount, parti
     const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 1000)
     camera.position.z = 3.2
     
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
     renderer.setPixelRatio(window.devicePixelRatio)
     renderer.setSize(width, height)
     container.appendChild(renderer.domElement)
+    onCanvasReady?.(renderer.domElement)
 
     // Plate
     const plate = new THREE.Mesh(

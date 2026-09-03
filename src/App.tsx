@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X } from 'lucide-react'
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { audioEngine } from './lib/AudioEngine'
+import { videoRecorder, VideoRecorder } from './lib/VideoRecorder'
 
 export interface SavedPreset {
   id: string
@@ -98,8 +99,16 @@ function App() {
   const [mediaDuration, setMediaDuration] = useState<number>(0)
   const [detectedMediaFreq, setDetectedMediaFreq] = useState<number>(0)
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false)
+  const [isVideoFile, setIsVideoFile] = useState<boolean>(false)
+  const [videoSrc, setVideoSrc] = useState<string>('')
+
+  // Video Recording & Export state
+  const [isRecording, setIsRecording] = useState<boolean>(false)
+  const [recordingSeconds, setRecordingSeconds] = useState<number>(0)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const stageVideoRef = useRef<HTMLVideoElement | null>(null)
+  const cymaticsCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
   // Saved Presets state with localStorage persistence
   const [savedPresets, setSavedPresets] = useState<SavedPreset[]>(() => {
@@ -149,6 +158,7 @@ function App() {
     return () => {
       audioEngine.stopMic()
       audioEngine.stopMedia()
+      videoRecorder.stopRecording()
     }
   }, [])
 
@@ -227,7 +237,8 @@ function App() {
 
   // Core File Processing function
   const processUploadedFile = (file: File) => {
-    if (!file.type.startsWith('audio/') && !file.type.startsWith('video/')) {
+    const isVideo = file.type.startsWith('video/')
+    if (!file.type.startsWith('audio/') && !isVideo) {
       alert('Please select or drop a valid audio or video file (.mp3, .wav, .flac, .mp4, .webm, etc.)')
       return
     }
@@ -252,11 +263,14 @@ function App() {
       () => {
         setIsMediaPlaying(false)
         setDetectedMediaFreq(0)
-      }
+      },
+      stageVideoRef.current
     )
 
     if (res.success) {
       setMediaFileName(file.name)
+      setIsVideoFile(isVideo)
+      setVideoSrc(res.objectUrl)
       setIsMediaActive(true)
       audioEngine.playMedia()
       setIsMediaPlaying(true)
@@ -309,6 +323,66 @@ function App() {
   const handleSeekMedia = (sec: number) => {
     audioEngine.seekMedia(sec)
     setMediaCurrentTime(sec)
+  }
+
+  const handleCloseMedia = () => {
+    if (isRecording) {
+      videoRecorder.stopRecording()
+      setIsRecording(false)
+    }
+    audioEngine.stopMedia()
+    setIsMediaActive(false)
+    setIsMediaPlaying(false)
+    setIsVideoFile(false)
+    setVideoSrc('')
+    setMediaFileName('')
+  }
+
+  // Video Recording & Export Handler
+  const toggleRecording = () => {
+    if (isRecording) {
+      videoRecorder.stopRecording()
+      setIsRecording(false)
+    } else {
+      if (!cymaticsCanvasRef.current) {
+        alert('Cymatics canvas is not ready.')
+        return
+      }
+
+      // Ensure audio is playing if media exists
+      if (isMediaActive && !isMediaPlaying) {
+        audioEngine.playMedia()
+        setIsMediaPlaying(true)
+      }
+
+      const mediaElem = audioEngine.getMediaElement()
+      const videoElem = (isVideoFile && mediaElem instanceof HTMLVideoElement) ? mediaElem : (stageVideoRef.current || null)
+      const audioStream = audioEngine.getAudioDestinationStream()
+
+      const started = videoRecorder.startRecording({
+        videoElement: videoElem,
+        cymaticsCanvas: cymaticsCanvasRef.current,
+        audioStream,
+        frequency: resonantFrequency,
+        noteName: getNoteName(resonantFrequency),
+        onProgress: (sec) => {
+          setRecordingSeconds(sec)
+        },
+        onComplete: (blob) => {
+          const filename = `gurushake-cymatics-${Date.now()}.webm`
+          VideoRecorder.downloadBlob(blob, filename)
+          setIsRecording(false)
+          setRecordingSeconds(0)
+        }
+      })
+
+      if (started) {
+        setIsRecording(true)
+        setRecordingSeconds(0)
+      } else {
+        alert('Failed to start video recording. Please check browser permissions.')
+      }
+    }
   }
 
   // Save current pattern
@@ -407,8 +481,8 @@ function App() {
           <section className={`media-card ${isMediaActive ? 'active' : ''}`}>
             <div className="control-header">
               <div className="group-title" style={{ margin: 0, color: isMediaActive ? '#a855f7' : undefined }}>
-                <Music size={14} />
-                <span>Audio / Video File Visualizer</span>
+                {isVideoFile ? <Video size={14} /> : <Music size={14} />}
+                <span>{isVideoFile ? 'Synced Video Visualizer' : 'Audio / Video Visualizer'}</span>
               </div>
             </div>
 
@@ -431,22 +505,31 @@ function App() {
                 <span className="file-dropzone-label">
                   {isDraggingFile ? 'Drop File to Load!' : 'Upload / Drag & Drop File'}
                 </span>
-                <span className="file-dropzone-sub">MP3, WAV, FLAC, MP4, WEBM</span>
+                <span className="file-dropzone-sub">MP4, WEBM, MOV, MP3, WAV</span>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
                 <div className="media-info-bar">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
-                    <FileAudio size={16} style={{ color: '#a855f7', flexShrink: 0 }} />
+                    {isVideoFile ? <Video size={16} style={{ color: '#a855f7', flexShrink: 0 }} /> : <FileAudio size={16} style={{ color: '#a855f7', flexShrink: 0 }} />}
                     <span className="media-filename" title={mediaFileName}>{mediaFileName}</span>
                   </div>
-                  <button 
-                    onClick={() => fileInputRef.current?.click()} 
-                    className="toggle-badge"
-                    style={{ fontSize: '0.6rem' }}
-                  >
-                    CHANGE
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                    <button 
+                      onClick={() => fileInputRef.current?.click()} 
+                      className="toggle-badge"
+                      style={{ fontSize: '0.6rem' }}
+                    >
+                      CHANGE
+                    </button>
+                    <button 
+                      onClick={handleCloseMedia} 
+                      className="delete-preset-btn"
+                      title="Dismiss file"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="media-controls-row">
@@ -486,6 +569,25 @@ function App() {
                     </span>
                   </div>
                 )}
+
+                {/* Download / Export Video Button */}
+                <button
+                  onClick={toggleRecording}
+                  className={`record-export-btn ${isRecording ? 'recording' : ''}`}
+                  title="Record and export the synchronized video and Cymatics pattern"
+                >
+                  {isRecording ? (
+                    <>
+                      <span className="recording-dot" />
+                      <span>STOP & DOWNLOAD ({formatTime(recordingSeconds)})</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download size={14} />
+                      <span>RECORD & EXPORT VIDEO</span>
+                    </>
+                  )}
+                </button>
               </div>
             )}
           </section>
@@ -590,8 +692,38 @@ function App() {
         </div>
       </aside>
 
-      {/* CENTER STAGE: Centered Particle Board */}
-      <section className="center-stage">
+      {/* CENTER STAGE: Centered Video Player Above Particle Board */}
+      <section className={`center-stage custom-scrollbar ${isVideoFile && videoSrc ? 'with-video' : ''}`}>
+        {/* Synchronized Video Player Above Plate */}
+        {isVideoFile && videoSrc && (
+          <div className="stage-video-card">
+            <div className="stage-video-header">
+              <div className="stage-video-title">
+                <Video size={15} style={{ color: '#a855f7' }} />
+                <span>{mediaFileName}</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span className="stage-video-badge">SYNCED TO CYMATICS</span>
+                <button 
+                  onClick={handleCloseMedia}
+                  className="delete-preset-btn"
+                  title="Close Video"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+
+            <video
+              ref={stageVideoRef}
+              src={videoSrc}
+              className="stage-video-elem"
+              playsInline
+              onClick={toggleMediaPlay}
+            />
+          </div>
+        )}
+
         <div className="plate-wrapper">
           <CymaticsPlate 
             n={n} 
@@ -600,6 +732,9 @@ function App() {
             isPlaying={isPlaying} 
             particleCount={particleCount}
             particleColor={particleColor}
+            onCanvasReady={(canvas) => {
+              cymaticsCanvasRef.current = canvas
+            }}
           />
 
           {/* Full Screen Drag Overlay */}

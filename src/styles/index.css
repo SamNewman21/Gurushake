@@ -81,6 +81,20 @@ body {
   align-items: center;
   justify-content: center;
   position: relative;
+  transition: all 0.3s ease;
+}
+
+.center-stage.with-video {
+  justify-content: flex-start;
+  padding-top: 0.5rem;
+  overflow-y: auto;
+  gap: 0.85rem;
+}
+
+.center-stage.with-video .plate-wrapper {
+  max-width: 480px;
+  max-height: 480px;
+  flex-shrink: 0;
 }
 
 .plate-wrapper {
@@ -96,6 +110,66 @@ body {
     0 0 40px rgba(255, 255, 255, 0.03);
   background: rgba(10, 10, 10, 0.6);
   backdrop-filter: blur(10px);
+  transition: all 0.3s ease;
+}
+
+/* Stage Video Player Above Plate */
+.stage-video-card {
+  width: 100%;
+  max-width: 580px;
+  background: rgba(15, 15, 15, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(168, 85, 247, 0.3);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.8), 0 0 30px rgba(168, 85, 247, 0.15);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  animation: fadeIn 0.4s ease;
+}
+
+.stage-video-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.85rem;
+  background: rgba(0, 0, 0, 0.4);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.stage-video-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 320px;
+}
+
+.stage-video-badge {
+  font-size: 0.6rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #a855f7;
+  background: rgba(168, 85, 247, 0.15);
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  border: 1px solid rgba(168, 85, 247, 0.3);
+  flex-shrink: 0;
+}
+
+.stage-video-elem {
+  width: 100%;
+  max-height: 240px;
+  background: #000000;
+  object-fit: contain;
+  display: block;
 }
 
 /* Header */
@@ -428,6 +502,57 @@ body {
   font-size: 0.65rem;
   font-family: var(--font-mono);
   color: var(--text-secondary);
+}
+
+/* Video Record & Export Button */
+.record-export-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.65rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 60, 60, 0.4);
+  background: rgba(255, 60, 60, 0.1);
+  color: #ff4d4d;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.record-export-btn:hover {
+  background: rgba(255, 60, 60, 0.2);
+  box-shadow: 0 0 15px rgba(255, 60, 60, 0.3);
+}
+
+.record-export-btn.recording {
+  background: #ff3333;
+  color: #ffffff;
+  border-color: #ff3333;
+  box-shadow: 0 0 25px rgba(255, 51, 51, 0.6);
+  animation: pulseRecording 1.5s infinite;
+}
+
+.recording-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 6px #ffffff;
+  animation: blinkDot 1s infinite;
+}
+
+@keyframes pulseRecording {
+  0% { box-shadow: 0 0 15px rgba(255, 51, 51, 0.4); }
+  50% { box-shadow: 0 0 30px rgba(255, 51, 51, 0.8); }
+  100% { box-shadow: 0 0 15px rgba(255, 51, 51, 0.4); }
+}
+
+@keyframes blinkDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
 }
 
 /* Control Groups */

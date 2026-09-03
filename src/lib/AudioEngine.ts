@@ -8,6 +8,7 @@ export class AudioEngine {
   private oscillator: OscillatorNode | null = null;
   private gainNode: GainNode | null = null;
   private baseFrequency: number = 100;
+  private streamDestination: MediaStreamAudioDestinationNode | null = null;
 
   // Microphone stream & detection properties
   private micStream: MediaStream | null = null;
@@ -30,7 +31,10 @@ export class AudioEngine {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
       this.gainNode = this.ctx.createGain();
+      this.streamDestination = this.ctx.createMediaStreamDestination();
+      
       this.gainNode.connect(this.ctx.destination);
+      this.gainNode.connect(this.streamDestination);
       this.gainNode.gain.value = 0.1; // Default volume
     }
     if (this.ctx.state === 'suspended') {
@@ -83,6 +87,17 @@ export class AudioEngine {
     }
   }
 
+  public getAudioDestinationStream(): MediaStream | null {
+    if (!this.streamDestination) {
+      this.init();
+    }
+    return this.streamDestination ? this.streamDestination.stream : null;
+  }
+
+  public getMediaElement(): HTMLAudioElement | HTMLVideoElement | null {
+    return this.mediaElement;
+  }
+
   /**
    * Starts capturing live microphone audio input and runs continuous pitch detection.
    * Calls onPitchDetected(detectedFrequencyInHz) on every audio frame.
@@ -110,7 +125,7 @@ export class AudioEngine {
         if (pitch > 0 && pitch >= 20 && pitch <= 4000) {
           onPitchDetected(Math.round(pitch));
         } else {
-          onPitchDetected(0); // Silence or unpitched background noise
+          onPitchDetected(0);
         }
 
         this.micAnimFrameId = requestAnimationFrame(detectPitch);
@@ -156,29 +171,36 @@ export class AudioEngine {
     file: File,
     onPitchDetected: (freq: number) => void,
     onTimeUpdate: (currentTime: number, duration: number) => void,
-    onEnded: () => void
-  ): { success: boolean; element: HTMLAudioElement | HTMLVideoElement | null } {
+    onEnded: () => void,
+    videoDomTarget?: HTMLVideoElement | null
+  ): { success: boolean; element: HTMLAudioElement | HTMLVideoElement | null; isVideo: boolean; objectUrl: string } {
     this.init();
-    if (!this.ctx) return { success: false, element: null };
+    if (!this.ctx) return { success: false, element: null, isVideo: false, objectUrl: '' };
 
     this.stopMedia(); // Clean up previous media if any
 
     try {
       this.mediaObjectUrl = URL.createObjectURL(file);
-
       const isVideo = file.type.startsWith('video/');
-      const elem = isVideo ? document.createElement('video') : new Audio();
+
+      const elem = isVideo && videoDomTarget ? videoDomTarget : (isVideo ? document.createElement('video') : new Audio());
       elem.src = this.mediaObjectUrl;
       elem.crossOrigin = 'anonymous';
+      if (isVideo) {
+        (elem as HTMLVideoElement).playsInline = true;
+      }
 
       this.mediaElement = elem;
       this.mediaSourceNode = this.ctx.createMediaElementSource(elem);
       this.mediaAnalyserNode = this.ctx.createAnalyser();
       this.mediaAnalyserNode.fftSize = 2048;
 
-      // Connect media source to analyser AND destination so user hears the audio!
+      // Connect media source to analyser, destination (speakers), AND streamDestination (for recording!)
       this.mediaSourceNode.connect(this.mediaAnalyserNode);
       this.mediaSourceNode.connect(this.ctx.destination);
+      if (this.streamDestination) {
+        this.mediaSourceNode.connect(this.streamDestination);
+      }
 
       elem.ontimeupdate = () => {
         onTimeUpdate(elem.currentTime, elem.duration || 0);
@@ -214,11 +236,11 @@ export class AudioEngine {
       };
 
       analyzeMediaPitch();
-      return { success: true, element: elem };
+      return { success: true, element: elem, isVideo, objectUrl: this.mediaObjectUrl };
     } catch (err) {
       console.error('Failed to load media file in AudioEngine:', err);
       this.stopMedia();
-      return { success: false, element: null };
+      return { success: false, element: null, isVideo: false, objectUrl: '' };
     }
   }
 
