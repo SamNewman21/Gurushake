@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Tv, Cast, Youtube } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube } from 'lucide-react'
+
 
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { audioEngine } from './lib/AudioEngine'
@@ -91,11 +92,6 @@ function App() {
   // Live Microphone state
   const [isMicEnabled, setIsMicEnabled] = useState(false)
   const [detectedMicFreq, setDetectedMicFreq] = useState<number>(0)
-
-  // YouTube / Browser Tab Streaming state
-  const [isTabStreaming, setIsTabStreaming] = useState<boolean>(false)
-  const [detectedTabFreq, setDetectedTabFreq] = useState<number>(0)
-  const [tabStreamTitle, setTabStreamTitle] = useState<string>('')
 
   // YouTube URL Visualizer state
   const [youtubeUrl, setYoutubeUrl] = useState<string>('')
@@ -281,54 +277,6 @@ function App() {
     }
   }
 
-  // YouTube / Browser Tab Stream toggle handler
-  const handleToggleTabStream = async () => {
-    if (isTabStreaming) {
-      audioEngine.stopTabAudio()
-      setIsTabStreaming(false)
-      setDetectedTabFreq(0)
-      setTabStreamTitle('')
-      if (stageVideoRef.current) {
-        stageVideoRef.current.srcObject = null
-      }
-    } else {
-      if (isMediaPlaying) {
-        audioEngine.pauseMedia()
-        setIsMediaPlaying(false)
-      }
-      if (isMicEnabled) {
-        audioEngine.stopMic()
-        setIsMicEnabled(false)
-        setDetectedMicFreq(0)
-      }
-
-      const res = await audioEngine.startTabAudio(
-        (pitchHz) => {
-          setDetectedTabFreq(pitchHz)
-          if (pitchHz > 0) {
-            handleAudioTrackPitch(pitchHz)
-          }
-        },
-        () => {
-          setIsTabStreaming(false)
-          setDetectedTabFreq(0)
-          setTabStreamTitle('')
-          if (stageVideoRef.current) {
-            stageVideoRef.current.srcObject = null
-          }
-        },
-        stageVideoRef.current
-      )
-
-      if (res.success) {
-        setIsTabStreaming(true)
-        setTabStreamTitle(res.title || 'Live YouTube / Tab Stream')
-      } else if (!res.hasAudio) {
-        alert('No audio detected! When the browser asks which tab to share, ensure the "Share audio" / "Share tab audio" option is checked at the bottom.')
-      }
-    }
-  }
-
   // YouTube URL Audio extraction & playback handler
   const handleLoadYoutubeUrl = async (overrideUrl?: string) => {
     const targetUrl = (overrideUrl || youtubeUrl).trim()
@@ -340,21 +288,11 @@ function App() {
     setYtError(null)
     setIsYtLoading(true)
 
-    // Stop active mic or tab stream if running
+    // Stop active mic if running
     if (isMicEnabled) {
       audioEngine.stopMic()
       setIsMicEnabled(false)
       setDetectedMicFreq(0)
-    }
-
-    if (isTabStreaming) {
-      audioEngine.stopTabAudio()
-      setIsTabStreaming(false)
-      setDetectedTabFreq(0)
-      setTabStreamTitle('')
-      if (stageVideoRef.current) {
-        stageVideoRef.current.srcObject = null
-      }
     }
 
     try {
@@ -367,6 +305,7 @@ function App() {
 
       setYoutubeVideoId(data.videoId)
       setMediaFileName(data.title)
+
       setIsVideoFile(false)
       setVideoSrc('')
 
@@ -499,15 +438,6 @@ function App() {
     if (isRecording) {
       videoRecorder.stopRecording()
       setIsRecording(false)
-    }
-    if (isTabStreaming) {
-      audioEngine.stopTabAudio()
-      setIsTabStreaming(false)
-      setDetectedTabFreq(0)
-      setTabStreamTitle('')
-      if (stageVideoRef.current) {
-        stageVideoRef.current.srcObject = null
-      }
     }
     audioEngine.stopMedia()
     setIsMediaActive(false)
@@ -902,45 +832,6 @@ function App() {
             </div>
           </section>
 
-          {/* YouTube & Browser Tab Stream Input */}
-          <section className={`tab-stream-card ${isTabStreaming ? 'active' : ''}`}>
-            <div className="control-header">
-              <div className="group-title" style={{ margin: 0, color: isTabStreaming ? '#ff0055' : undefined }}>
-                <Tv size={14} className={isTabStreaming ? 'animate-pulse' : ''} />
-                <span>Browser Tab Audio (Optional)</span>
-              </div>
-              {isTabStreaming && (
-                <span className="toggle-badge active" style={{ background: '#ff0055', borderColor: '#ff0055', color: '#ffffff' }}>
-                  STREAMING
-                </span>
-              )}
-            </div>
-
-            <button 
-              onClick={handleToggleTabStream}
-              className={`tab-stream-btn ${isTabStreaming ? 'active' : ''}`}
-              title="Stream live audio and video from any open YouTube or browser tab"
-            >
-              <Cast size={16} />
-              <span>{isTabStreaming ? 'STOP TAB STREAMING' : 'STREAM BROWSER TAB AUDIO'}</span>
-            </button>
-
-            {isTabStreaming && (
-              <div className="mic-freq-display" style={{ borderColor: 'rgba(255, 0, 85, 0.3)' }}>
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  <span className="control-label" style={{ fontSize: '0.6rem' }}>Streaming Tone</span>
-                  <span className="mic-freq-val" style={{ color: '#ff3366' }}>
-                    {detectedTabFreq > 0 ? `${detectedTabFreq} Hz` : 'Listening...'}
-                  </span>
-                </div>
-                <span className="mic-note-badge" style={{ background: '#ff0055' }}>
-                  {getNoteName(detectedTabFreq)}
-                </span>
-              </div>
-            )}
-          </section>
-
-
           {/* Master Tuning */}
           <section className="control-group">
             <div className="group-title">
@@ -1014,28 +905,28 @@ function App() {
       </aside>
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
-      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || isTabStreaming || youtubeVideoId) ? 'with-video' : ''}`}>
-        {/* Synchronized Video Player Above Plate (File, YouTube URL, or Live Tab) */}
-        {((isVideoFile && videoSrc) || isTabStreaming || youtubeVideoId) && (
+      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''}`}>
+        {/* Synchronized Video Player Above Plate (File or YouTube URL) */}
+        {((isVideoFile && videoSrc) || youtubeVideoId) && (
           <div className="stage-video-card">
             <div className="stage-video-header">
               <div className="stage-video-title">
                 {youtubeVideoId ? (
                   <Youtube size={15} style={{ color: '#ff0000' }} />
                 ) : (
-                  <Video size={15} style={{ color: isTabStreaming ? '#ff0055' : '#a855f7' }} />
+                  <Video size={15} style={{ color: '#a855f7' }} />
                 )}
-                <span>{isTabStreaming ? tabStreamTitle : mediaFileName}</span>
+                <span>{mediaFileName}</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span 
                   className="stage-video-badge" 
                   style={{ 
-                    borderColor: youtubeVideoId ? '#ff0000' : (isTabStreaming ? '#ff0055' : undefined), 
-                    color: youtubeVideoId ? '#ff0000' : (isTabStreaming ? '#ff0055' : undefined) 
+                    borderColor: youtubeVideoId ? '#ff0000' : undefined, 
+                    color: youtubeVideoId ? '#ff0000' : undefined 
                   }}
                 >
-                  {youtubeVideoId ? 'YOUTUBE AUDIO' : (isTabStreaming ? 'LIVE YOUTUBE STREAM' : 'SYNCED TO CYMATICS')}
+                  {youtubeVideoId ? 'YOUTUBE AUDIO' : 'SYNCED TO CYMATICS'}
                 </span>
                 <button 
                   onClick={handleCloseMedia}
@@ -1116,8 +1007,6 @@ function App() {
                 src={videoSrc || undefined}
                 className="stage-video-elem"
                 playsInline
-                autoPlay={isTabStreaming}
-                muted={isTabStreaming}
                 onClick={toggleMediaPlay}
               />
             )}
