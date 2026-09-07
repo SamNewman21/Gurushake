@@ -1,7 +1,181 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { execFile } from 'node:child_process'
+import path from 'node:path'
+import fs from 'node:fs'
+import { promisify } from 'node:util'
+
+const execFileAsync = promisify(execFile)
+
+function extractVideoId(url: string): string | null {
+  const trimmed = url.trim()
+  const regExp = /^.*(youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=|shorts\/)([^#&?]*).*/
+  const match = trimmed.match(regExp)
+  if (match && match[2].length === 11) {
+    return match[2]
+  }
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+    return trimmed
+  }
+  return null
+}
+
+function youtubeProxyPlugin(): Plugin {
+  const rootDir = process.cwd()
+  const binDir = path.join(rootDir, 'bin')
+  const ytDlpPath = path.join(binDir, 'yt-dlp')
+  const cacheDir = path.join(rootDir, '.cache')
+
+  const ensureDirsAndBinary = async () => {
+    if (!fs.existsSync(binDir)) fs.mkdirSync(binDir, { recursive: true })
+    if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true })
+
+    if (!fs.existsSync(ytDlpPath)) {
+      console.log('[YouTube Server] Downloading yt-dlp binary...')
+      const res = await fetch('https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp')
+      if (!res.ok) throw new Error(`Failed to download yt-dlp: ${res.statusText}`)
+      const buffer = Buffer.from(await res.arrayBuffer())
+      fs.writeFileSync(ytDlpPath, buffer, { mode: 0o755 })
+      console.log('[YouTube Server] yt-dlp binary ready.')
+    }
+  }
+
+  return {
+    name: 'youtube-audio-streamer',
+    configureServer(server) {
+      // 1. Endpoint: GET /api/yt-load?url=<url>
+      server.middlewares.use('/api/yt-load', async (req, res) => {
+        try {
+          const parsedUrl = new URL(req.url || '', 'http://localhost')
+          const rawUrl = parsedUrl.searchParams.get('url')
+          if (!rawUrl) {
+            res.statusCode = 400
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ success: false, error: 'Missing "url" parameter' }))
+            return
+          }
+
+          const videoId = extractVideoId(rawUrl)
+          if (!videoId) {
+            res.statusCode = 400
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ success: false, error: 'Invalid YouTube URL or ID' }))
+            return
+          }
+
+          await ensureDirsAndBinary()
+
+          const audioFile = path.join(cacheDir, `${videoId}.m4a`)
+          const metaFile = path.join(cacheDir, `${videoId}.json`)
+
+          let title = 'YouTube Audio Track'
+          let duration = 0
+
+          if (fs.existsSync(metaFile)) {
+            try {
+              const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'))
+              title = meta.title || title
+              duration = meta.duration || 0
+            } catch {}
+          }
+
+          // Download audio if not cached yet
+          if (!fs.existsSync(audioFile) || !fs.existsSync(metaFile)) {
+            console.log(`[YouTube Server] Fetching YouTube audio for ${videoId}...`)
+            const { stdout } = await execFileAsync(ytDlpPath, [
+              '--no-check-certificate',
+              '--no-warnings',
+              '--print',
+              '%(title)s###%(duration)s',
+              '-f',
+              'ba[ext=m4a]/ba/b',
+              '-o',
+              path.join(cacheDir, '%(id)s.%(ext)s'),
+              `https://www.youtube.com/watch?v=${videoId}`
+            ])
+
+            const parts = stdout.trim().split('###')
+            if (parts[0]) title = parts[0]
+            if (parts[1]) duration = parseFloat(parts[1]) || 0
+
+            fs.writeFileSync(metaFile, JSON.stringify({ title, duration, videoId }), 'utf8')
+            console.log(`[YouTube Server] Audio ready: "${title}" (${duration}s)`)
+          }
+
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.setHeader('Access-Control-Allow-Origin', '*')
+          res.end(
+            JSON.stringify({
+              success: true,
+              videoId,
+              title,
+              duration,
+              audioUrl: `/api/yt-audio?id=${videoId}`
+            })
+          )
+        } catch (err: any) {
+          console.error('[YouTube Server] Error processing request:', err)
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.setHeader('Access-Control-Allow-Origin', '*')
+          res.end(JSON.stringify({ success: false, error: err.message || 'Failed to process YouTube audio' }))
+        }
+      })
+
+      // 2. Endpoint: GET /api/yt-audio?id=<videoId>
+      server.middlewares.use('/api/yt-audio', (req, res) => {
+        try {
+          const parsedUrl = new URL(req.url || '', 'http://localhost')
+          const videoId = parsedUrl.searchParams.get('id')
+          if (!videoId) {
+            res.statusCode = 400
+            res.end('Missing "id" parameter')
+            return
+          }
+
+          const audioFile = path.join(cacheDir, `${videoId}.m4a`)
+          if (!fs.existsSync(audioFile)) {
+            res.statusCode = 404
+            res.end('Audio file not found')
+            return
+          }
+
+          const stat = fs.statSync(audioFile)
+          const range = req.headers.range
+
+          res.setHeader('Access-Control-Allow-Origin', '*')
+          res.setHeader('Accept-Ranges', 'bytes')
+          res.setHeader('Content-Type', 'audio/mp4')
+
+          if (range) {
+            const parts = range.replace(/bytes=/, '').split('-')
+            const start = parseInt(parts[0], 10)
+            const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1
+            const chunkSize = end - start + 1
+
+            res.statusCode = 206
+            res.setHeader('Content-Range', `bytes ${start}-${end}/${stat.size}`)
+            res.setHeader('Content-Length', chunkSize)
+
+            fs.createReadStream(audioFile, { start, end }).pipe(res)
+          } else {
+            res.statusCode = 200
+            res.setHeader('Content-Length', stat.size)
+            fs.createReadStream(audioFile).pipe(res)
+          }
+        } catch (err: any) {
+          console.error('[YouTube Server] Error streaming audio:', err)
+          res.statusCode = 500
+          res.end('Internal audio streaming error')
+        }
+      })
+    }
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), youtubeProxyPlugin()]
 })
+

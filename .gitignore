@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Cache and yt-dlp binary
+.cache
+bin/
+

@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Tv, Cast } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Tv, Cast, Youtube } from 'lucide-react'
+
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { audioEngine } from './lib/AudioEngine'
 import { videoRecorder, VideoRecorder } from './lib/VideoRecorder'
@@ -95,6 +96,13 @@ function App() {
   const [isTabStreaming, setIsTabStreaming] = useState<boolean>(false)
   const [detectedTabFreq, setDetectedTabFreq] = useState<number>(0)
   const [tabStreamTitle, setTabStreamTitle] = useState<string>('')
+
+  // YouTube URL Visualizer state
+  const [youtubeUrl, setYoutubeUrl] = useState<string>('')
+  const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null)
+  const [isYtLoading, setIsYtLoading] = useState<boolean>(false)
+  const [ytError, setYtError] = useState<string | null>(null)
+
 
   // Media File Visualizer state
   const [mediaFileName, setMediaFileName] = useState<string>('')
@@ -321,6 +329,82 @@ function App() {
     }
   }
 
+  // YouTube URL Audio extraction & playback handler
+  const handleLoadYoutubeUrl = async (overrideUrl?: string) => {
+    const targetUrl = (overrideUrl || youtubeUrl).trim()
+    if (!targetUrl) {
+      setYtError('Please enter a YouTube video URL or ID')
+      return
+    }
+
+    setYtError(null)
+    setIsYtLoading(true)
+
+    // Stop active mic or tab stream if running
+    if (isMicEnabled) {
+      audioEngine.stopMic()
+      setIsMicEnabled(false)
+      setDetectedMicFreq(0)
+    }
+
+    if (isTabStreaming) {
+      audioEngine.stopTabAudio()
+      setIsTabStreaming(false)
+      setDetectedTabFreq(0)
+      setTabStreamTitle('')
+      if (stageVideoRef.current) {
+        stageVideoRef.current.srcObject = null
+      }
+    }
+
+    try {
+      const res = await fetch(`/api/yt-load?url=${encodeURIComponent(targetUrl)}`)
+      const data = await res.json()
+
+      if (!data.success) {
+        throw new Error(data.error || 'Failed to extract YouTube audio')
+      }
+
+      setYoutubeVideoId(data.videoId)
+      setMediaFileName(data.title)
+      setIsVideoFile(false)
+      setVideoSrc('')
+
+      const engineRes = audioEngine.loadMediaUrl(
+        data.audioUrl,
+        (pitchHz) => {
+          setDetectedMediaFreq(pitchHz)
+          if (pitchHz > 0) {
+            handleAudioTrackPitch(pitchHz)
+          }
+        },
+        (time, dur) => {
+          setMediaCurrentTime(time)
+          if (dur > 0) setMediaDuration(dur)
+          else if (data.duration > 0) setMediaDuration(data.duration)
+        },
+        () => {
+          setIsMediaPlaying(false)
+          setDetectedMediaFreq(0)
+        }
+      )
+
+      if (engineRes.success) {
+        setIsMediaActive(true)
+        audioEngine.playMedia()
+        setIsMediaPlaying(true)
+        setYoutubeUrl('')
+      } else {
+        throw new Error('Could not initialize audio player')
+      }
+    } catch (err: any) {
+      console.error('YouTube load error:', err)
+      setYtError(err.message || 'Failed to load YouTube video')
+    } finally {
+      setIsYtLoading(false)
+    }
+  }
+
   // Core File Processing function
   const processUploadedFile = (file: File) => {
     const isVideo = file.type.startsWith('video/')
@@ -432,6 +516,8 @@ function App() {
     setVideoSrc('')
     setMediaFileName('')
     setDetectedMediaFreq(0)
+    setYoutubeVideoId(null)
+    setYtError(null)
   }
 
   // Video Recording & Export Handler
@@ -716,12 +802,112 @@ function App() {
             )}
           </section>
 
+          {/* YouTube URL Visualizer */}
+          <section className="yt-url-card">
+            <div className="control-header">
+              <div className="group-title" style={{ margin: 0, color: '#ff0000' }}>
+                <Youtube size={15} />
+                <span>YouTube URL Visualizer</span>
+              </div>
+              {youtubeVideoId && (
+                <span className="toggle-badge active" style={{ background: '#ff0000', borderColor: '#ff0000', color: '#ffffff' }}>
+                  ACTIVE
+                </span>
+              )}
+            </div>
+
+            <form 
+              onSubmit={(e) => {
+                e.preventDefault()
+                handleLoadYoutubeUrl()
+              }}
+              className="yt-input-row"
+            >
+              <input
+                type="text"
+                placeholder="Paste YouTube URL..."
+                value={youtubeUrl}
+                onChange={(e) => {
+                  setYoutubeUrl(e.target.value)
+                  if (ytError) setYtError(null)
+                }}
+                className="yt-input"
+                disabled={isYtLoading}
+              />
+              <button 
+                type="submit" 
+                className="yt-load-btn"
+                disabled={isYtLoading || !youtubeUrl.trim()}
+              >
+                {isYtLoading ? (
+                  <>
+                    <RefreshCw size={13} className="animate-spin" />
+                    <span>LOAD</span>
+                  </>
+                ) : (
+                  <>
+                    <Play size={13} />
+                    <span>LOAD</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            {isYtLoading && (
+              <div className="yt-status-msg yt-status-loading">
+                <RefreshCw size={12} className="animate-spin" />
+                <span>Extracting & loading YouTube audio...</span>
+              </div>
+            )}
+
+            {ytError && (
+              <div className="yt-status-msg yt-status-error">
+                <X size={12} />
+                <span>{ytError}</span>
+              </div>
+            )}
+
+            <div className="yt-quick-chips">
+              <span className="yt-chip-label">Quick Try:</span>
+              <button
+                type="button"
+                className="yt-chip"
+                onClick={() => {
+                  setYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
+                  handleLoadYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
+                }}
+              >
+                432Hz Sound
+              </button>
+              <button
+                type="button"
+                className="yt-chip"
+                onClick={() => {
+                  setYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+                  handleLoadYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+                }}
+              >
+                Synth Pop
+              </button>
+              <button
+                type="button"
+                className="yt-chip"
+                onClick={() => {
+                  setYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
+                  handleLoadYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
+                }}
+              >
+                Cymatics
+              </button>
+            </div>
+          </section>
+
           {/* YouTube & Browser Tab Stream Input */}
           <section className={`tab-stream-card ${isTabStreaming ? 'active' : ''}`}>
             <div className="control-header">
               <div className="group-title" style={{ margin: 0, color: isTabStreaming ? '#ff0055' : undefined }}>
                 <Tv size={14} className={isTabStreaming ? 'animate-pulse' : ''} />
-                <span>YouTube / Tab Stream</span>
+                <span>Browser Tab Audio (Optional)</span>
               </div>
               {isTabStreaming && (
                 <span className="toggle-badge active" style={{ background: '#ff0055', borderColor: '#ff0055', color: '#ffffff' }}>
@@ -736,7 +922,7 @@ function App() {
               title="Stream live audio and video from any open YouTube or browser tab"
             >
               <Cast size={16} />
-              <span>{isTabStreaming ? 'STOP TAB STREAMING' : 'STREAM YOUTUBE / TAB AUDIO'}</span>
+              <span>{isTabStreaming ? 'STOP TAB STREAMING' : 'STREAM BROWSER TAB AUDIO'}</span>
             </button>
 
             {isTabStreaming && (
@@ -753,6 +939,7 @@ function App() {
               </div>
             )}
           </section>
+
 
           {/* Master Tuning */}
           <section className="control-group">
@@ -827,24 +1014,28 @@ function App() {
       </aside>
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
-      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || isTabStreaming) ? 'with-video' : ''}`}>
-        {/* Synchronized Video Player Above Plate (File or Live YouTube Tab) */}
-        {((isVideoFile && videoSrc) || isTabStreaming) && (
+      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || isTabStreaming || youtubeVideoId) ? 'with-video' : ''}`}>
+        {/* Synchronized Video Player Above Plate (File, YouTube URL, or Live Tab) */}
+        {((isVideoFile && videoSrc) || isTabStreaming || youtubeVideoId) && (
           <div className="stage-video-card">
             <div className="stage-video-header">
               <div className="stage-video-title">
-                <Video size={15} style={{ color: isTabStreaming ? '#ff0055' : '#a855f7' }} />
+                {youtubeVideoId ? (
+                  <Youtube size={15} style={{ color: '#ff0000' }} />
+                ) : (
+                  <Video size={15} style={{ color: isTabStreaming ? '#ff0055' : '#a855f7' }} />
+                )}
                 <span>{isTabStreaming ? tabStreamTitle : mediaFileName}</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span 
                   className="stage-video-badge" 
                   style={{ 
-                    borderColor: isTabStreaming ? '#ff0055' : undefined, 
-                    color: isTabStreaming ? '#ff0055' : undefined 
+                    borderColor: youtubeVideoId ? '#ff0000' : (isTabStreaming ? '#ff0055' : undefined), 
+                    color: youtubeVideoId ? '#ff0000' : (isTabStreaming ? '#ff0055' : undefined) 
                   }}
                 >
-                  {isTabStreaming ? 'LIVE YOUTUBE STREAM' : 'SYNCED TO CYMATICS'}
+                  {youtubeVideoId ? 'YOUTUBE AUDIO' : (isTabStreaming ? 'LIVE YOUTUBE STREAM' : 'SYNCED TO CYMATICS')}
                 </span>
                 <button 
                   onClick={handleCloseMedia}
@@ -856,15 +1047,80 @@ function App() {
               </div>
             </div>
 
-            <video
-              ref={stageVideoRef}
-              src={videoSrc || undefined}
-              className="stage-video-elem"
-              playsInline
-              autoPlay={isTabStreaming}
-              muted={isTabStreaming}
-              onClick={toggleMediaPlay}
-            />
+            {youtubeVideoId ? (
+              <div 
+                style={{ 
+                  position: 'relative', 
+                  width: '100%', 
+                  aspectRatio: '16/9', 
+                  maxHeight: '230px', 
+                  borderRadius: '10px', 
+                  overflow: 'hidden', 
+                  background: '#09090e', 
+                  border: '1px solid rgba(255, 0, 0, 0.25)' 
+                }}
+              >
+                <img 
+                  src={`https://i.ytimg.com/vi/${youtubeVideoId}/hqdefault.jpg`} 
+                  alt={mediaFileName} 
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.85 }} 
+                />
+                <div 
+                  style={{ 
+                    position: 'absolute', 
+                    inset: 0, 
+                    background: 'linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.2) 60%, transparent 100%)', 
+                    display: 'flex', 
+                    alignItems: 'flex-end', 
+                    padding: '0.85rem' 
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}>
+                    <button 
+                      onClick={toggleMediaPlay} 
+                      style={{ 
+                        background: '#ff0000', 
+                        border: 'none', 
+                        borderRadius: '50%', 
+                        width: '40px', 
+                        height: '40px', 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        justifyContent: 'center', 
+                        cursor: 'pointer', 
+                        color: '#fff', 
+                        boxShadow: '0 4px 15px rgba(255,0,0,0.5)',
+                        flexShrink: 0
+                      }}
+                      title={isMediaPlaying ? 'Pause' : 'Play'}
+                    >
+                      {isMediaPlaying ? <Pause size={18} /> : <Play size={18} style={{ marginLeft: '2px' }} />}
+                    </button>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ color: '#fff', fontSize: '0.85rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {mediaFileName}
+                      </div>
+                      <div style={{ color: '#aaa', fontSize: '0.72rem', display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '2px' }}>
+                        <span>{formatTime(mediaCurrentTime)} / {formatTime(mediaDuration)}</span>
+                        {detectedMediaFreq > 0 && (
+                          <span style={{ color: '#22c55e', fontWeight: 600 }}>• {detectedMediaFreq} Hz ({getNoteName(detectedMediaFreq)})</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <video
+                ref={stageVideoRef}
+                src={videoSrc || undefined}
+                className="stage-video-elem"
+                playsInline
+                autoPlay={isTabStreaming}
+                muted={isTabStreaming}
+                onClick={toggleMediaPlay}
+              />
+            )}
           </div>
         )}
 

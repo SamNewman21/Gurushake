@@ -469,6 +469,107 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * Loads an audio or video stream from a URL (e.g. YouTube audio stream)
+   * for playback and real-time Chladni resonant frequency analysis.
+   */
+  public loadMediaUrl(
+    mediaUrl: string,
+    onPitchDetected: (freq: number, energy?: number) => void,
+    onTimeUpdate: (currentTime: number, duration: number) => void,
+    onEnded: () => void,
+    videoDomTarget?: HTMLVideoElement | null
+  ): { success: boolean; element: HTMLAudioElement | HTMLVideoElement | null } {
+    this.init();
+    if (!this.ctx) return { success: false, element: null };
+
+    this.stopMedia(); // Clean up previous media if any
+
+    try {
+      const elem = videoDomTarget ? videoDomTarget : new Audio();
+      elem.src = mediaUrl;
+      elem.crossOrigin = 'anonymous';
+
+      this.mediaElement = elem;
+      this.mediaSourceNode = this.ctx.createMediaElementSource(elem);
+      this.mediaAnalyserNode = this.ctx.createAnalyser();
+      this.mediaAnalyserNode.fftSize = 2048;
+      this.mediaAnalyserNode.smoothingTimeConstant = 0.75;
+
+      this.mediaSourceNode.connect(this.mediaAnalyserNode);
+      if (this.mediaGainNode) {
+        this.mediaAnalyserNode.connect(this.mediaGainNode);
+      } else {
+        this.mediaAnalyserNode.connect(this.ctx.destination);
+      }
+
+      elem.ontimeupdate = () => {
+        onTimeUpdate(elem.currentTime, elem.duration || 0);
+      };
+
+      elem.onended = () => {
+        this.isMediaActive = false;
+        if (this.mediaAnimFrameId !== null) {
+          cancelAnimationFrame(this.mediaAnimFrameId);
+          this.mediaAnimFrameId = null;
+        }
+        onEnded();
+      };
+
+      this.isMediaActive = true;
+      let lastKnownGoodPitch = 0;
+      let lastUpdateTime = 0;
+      let silentFramesCount = 0;
+
+      const analyzeMediaPitch = () => {
+        if (!this.isMediaActive || !this.mediaAnalyserNode || !this.ctx || !this.mediaElement) return;
+
+        if (!this.mediaElement.paused && !this.mediaElement.ended) {
+          const { pitch, energy } = this.detectMusicalPitch(this.mediaAnalyserNode, this.ctx.sampleRate);
+          const now = performance.now();
+
+          if (pitch > 0) {
+            silentFramesCount = 0;
+
+            if (lastKnownGoodPitch === 0) {
+              lastKnownGoodPitch = pitch;
+            } else {
+              const ratio = pitch / lastKnownGoodPitch;
+              const isNoteChange = ratio > 1.25 || ratio < 0.8;
+              const smoothing = isNoteChange ? 0.45 : 0.22;
+              lastKnownGoodPitch = Math.round(lastKnownGoodPitch * (1 - smoothing) + pitch * smoothing);
+            }
+
+            if (now - lastUpdateTime >= 90) {
+              lastUpdateTime = now;
+              onPitchDetected(lastKnownGoodPitch, energy);
+            }
+          } else {
+            silentFramesCount++;
+            if (silentFramesCount > 75) {
+              if (lastKnownGoodPitch !== 0) {
+                lastKnownGoodPitch = 0;
+                onPitchDetected(0, 0);
+              }
+            } else if (lastKnownGoodPitch > 0 && (now - lastUpdateTime >= 90)) {
+              onPitchDetected(lastKnownGoodPitch, energy);
+            }
+          }
+        }
+
+        this.mediaAnimFrameId = requestAnimationFrame(analyzeMediaPitch);
+      };
+
+      analyzeMediaPitch();
+      return { success: true, element: elem };
+    } catch (err) {
+      console.error('Failed to load media URL in AudioEngine:', err);
+      this.stopMedia();
+      return { success: false, element: null };
+    }
+  }
+
+
   public playMedia() {
     if (this.mediaElement) {
       if (this.ctx && this.ctx.state === 'suspended') {
