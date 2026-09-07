@@ -39,10 +39,17 @@ export const CymaticsPlate = ({
   const isPulsingRef = useRef(isPulsing)
   const pulseTempoBpmRef = useRef(pulseTempoBpm)
   const lastPulseTimeRef = useRef(Date.now())
+  const transitionBoost = useRef(0)
+  const prevModesRef = useRef({ n, m })
   
   // Keep refs in sync
   useEffect(() => {
     engineRef.current.setModes(n, m)
+    if (prevModesRef.current.n !== n || prevModesRef.current.m !== m) {
+      prevModesRef.current = { n, m }
+      // Trigger kinetic impulse so sand particles break free and flow into the new nodal lines!
+      transitionBoost.current = 1.0
+    }
   }, [n, m])
 
   useEffect(() => {
@@ -167,11 +174,18 @@ export const CymaticsPlate = ({
           }
         }
 
+        // Smoothly decay the mode transition boost over ~20-25 frames (0.35s)
+        if (transitionBoost.current > 0) {
+          transitionBoost.current = Math.max(0, transitionBoost.current - 0.04)
+        }
+
         // Physics scaling: higher frequency = more energy/jitter
-        const physicsScale = Math.pow(freq / 200, 0.35)
-        const vScale = 0.015 * physicsScale
-        const jBase = 0.004 * physicsScale
-        const jIntense = 0.006 * physicsScale
+        // Transition boost provides immediate kinetic responsiveness during musical note changes!
+        const boost = transitionBoost.current
+        const physicsScale = Math.pow(Math.max(35, freq) / 200, 0.35)
+        const vScale = (0.018 + boost * 0.055) * physicsScale
+        const jBase = (0.0035 + boost * 0.012) * physicsScale
+        const jIntense = (0.006 + boost * 0.008) * physicsScale
 
         for (let i = 0; i < particleCount; i++) {
           const x = positions[i * 3]

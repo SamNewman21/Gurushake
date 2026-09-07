@@ -220,29 +220,47 @@ function App() {
     }
   }
 
+  // 12 Harmonic Cymatics Modes for Chromatic Notes (C through B)
+  // Each note produces an asymmetrical (N != M), aesthetically striking Chladni geometry
+  const NOTE_CHLADNI_MODES: ReadonlyArray<[number, number]> = [
+    [2, 3],   // 0: C  - Classic nodal oval cell
+    [2, 4],   // 1: C# - 4-petal cloverleaf
+    [3, 4],   // 2: D  - 6-point star geometry
+    [3, 5],   // 3: D# - Concentric hexagon
+    [4, 5],   // 4: E  - Octagonal symmetry
+    [4, 6],   // 5: F  - Intersecting Celtic cross
+    [3, 6],   // 6: F# - Tri-lobe clover
+    [5, 6],   // 7: G  - Circular mandala
+    [5, 7],   // 8: G# - Concentric flower petals
+    [6, 7],   // 9: A  - Radiant high harmonic star
+    [4, 7],   // 10: A# - 8-pointed starburst
+    [6, 8],   // 11: B  - Complex fine-grain crystal lattice
+  ]
+
   // Audio Track / Mic Accurate Resonant Mode Calculation
   const handleAudioTrackPitch = (pitchHz: number) => {
     if (pitchHz <= 0) return
 
-    // Find clean Chladni modes (N, M) and dynamically set baseFrequency
-    // so resonantFrequency = Math.floor(baseFrequency * sqrt(N^2 + M^2)) precisely matches pitchHz!
-    const targetScale = pitchHz / 100
-    const ratio = 1.4
+    // Derive precise chromatic note and octave from frequency
+    const midi = Math.round(12 * Math.log2(pitchHz / 440) + 69)
+    const noteIndex = ((midi % 12) + 12) % 12
+    const octave = Math.floor(midi / 12) - 1
 
-    const nRaw = targetScale / Math.sqrt(1 + ratio * ratio)
-    const mRaw = nRaw * ratio
+    // Scale mode density with octave (bass notes are bolder, high notes are more intricate)
+    const clampedOctave = Math.max(1, Math.min(6, octave))
+    const octaveOffset = clampedOctave <= 2 ? 0 : (clampedOctave <= 4 ? 1 : 2)
 
-    const roundStep = (val: number) => Math.round(val * 4) / 4
+    const baseMode = NOTE_CHLADNI_MODES[noteIndex]
+    const newN = baseMode[0] + octaveOffset
+    const newM = baseMode[1] + octaveOffset
 
-    const newN = Math.max(1.5, Math.min(16, roundStep(nRaw)))
-    const newM = Math.max(1.5, Math.min(16, roundStep(mRaw)))
-
+    // Dynamically calculate exact baseFrequency so resonantFrequency matches pitchHz precisely!
     const modeMagnitude = Math.sqrt(newN * newN + newM * newM)
-    const exactBase = Math.round(pitchHz / modeMagnitude)
+    const exactBase = Math.max(1, Math.round(pitchHz / modeMagnitude))
 
     setN(newN)
     setM(newM)
-    setBaseFrequency(Math.max(1, exactBase))
+    setBaseFrequency(exactBase)
   }
 
   // Handle slider base frequency change

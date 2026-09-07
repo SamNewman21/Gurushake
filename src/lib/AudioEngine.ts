@@ -425,34 +425,31 @@ export class AudioEngine {
           if (pitch > 0) {
             silentFramesCount = 0;
 
-            // Exponential frequency smoothing to prevent rapid erratic mode jumping
-            if (lastKnownGoodPitch === 0) {
-              lastKnownGoodPitch = pitch;
-            } else {
-              const ratio = pitch / lastKnownGoodPitch;
-              const isNoteChange = ratio > 1.25 || ratio < 0.8;
-              const smoothing = isNoteChange ? 0.45 : 0.22;
-              lastKnownGoodPitch = Math.round(lastKnownGoodPitch * (1 - smoothing) + pitch * smoothing);
-            }
+            // In music, a semitone change is ~5.9%. If pitch changes by > 3.5%, it is a real musical note change!
+            const ratio = lastKnownGoodPitch > 0 ? pitch / lastKnownGoodPitch : 0;
+            const isNoteChange = ratio > 1.035 || ratio < 0.965;
 
-            // Rate-limit pattern updates to ~10-12 per second (90ms)
-            // This gives Chladni particles physical time to assemble into the true resonant geometry!
-            if (now - lastUpdateTime >= 90) {
+            if (isNoteChange || lastKnownGoodPitch === 0) {
+              lastKnownGoodPitch = pitch;
               lastUpdateTime = now;
               onPitchDetected(lastKnownGoodPitch, energy);
+            } else {
+              // Fine micro-tuning within the same sustained musical note
+              lastKnownGoodPitch = Math.round(lastKnownGoodPitch * 0.75 + pitch * 0.25);
+              if (now - lastUpdateTime >= 75) {
+                lastUpdateTime = now;
+                onPitchDetected(lastKnownGoodPitch, energy);
+              }
             }
           } else {
             silentFramesCount++;
             // During drum hits, pauses, or percussive transients, HOLD the last active musical pitch
-            // rather than dropping to 0 (which wiped out the particle plate).
-            // Only clear to 0 if the track is actually silent for > 1.2 seconds (75 frames).
-            if (silentFramesCount > 75) {
+            // for ~25 frames (~0.4s) before gently resetting to 0.
+            if (silentFramesCount > 25) {
               if (lastKnownGoodPitch !== 0) {
                 lastKnownGoodPitch = 0;
                 onPitchDetected(0, 0);
               }
-            } else if (lastKnownGoodPitch > 0 && (now - lastUpdateTime >= 90)) {
-              onPitchDetected(lastKnownGoodPitch, energy);
             }
           }
         }
@@ -643,19 +640,27 @@ export class AudioEngine {
     }
 
     const binWidth = sampleRate / analyser.fftSize; // ~21.5 Hz
-    const minBin = Math.max(1, Math.floor(40 / binWidth));     // 40 Hz (low bass)
-    const maxBin = Math.min(bufferLength - 2, Math.floor(2200 / binWidth)); // 2200 Hz (upper melody)
+    const minBin = Math.max(2, Math.floor(55 / binWidth));                  // 55 Hz (A1 musical bass)
+    const maxBin = Math.min(bufferLength - 2, Math.floor(1800 / binWidth)); // 1800 Hz (A6 high soprano)
 
     let bestScore = 0;
     let bestBin = -1;
 
     for (let i = minBin; i <= maxBin; i++) {
-      const freq = i * binWidth;
       const rawVal = freqData[i];
       if (rawVal < 25) continue; // Noise floor
 
-      // Harmonic & tonal weighting: favor root notes and melody (60Hz - 900Hz)
-      const weight = freq < 120 ? 1.5 : (freq < 700 ? 1.3 : (freq < 1400 ? 0.9 : 0.6));
+      // Ensure this bin is an actual local spectral peak (not side-band noise or flat roll-off)
+      const prevVal = freqData[i - 1] || 0;
+      const nextVal = freqData[i + 1] || 0;
+      if (rawVal < prevVal || rawVal < nextVal) continue;
+
+      const freq = i * binWidth;
+
+      // Musical tonal weighting:
+      // Soften sub-bass rumble (< 85Hz) so kick drums don't lock the pattern
+      // Prioritize vocal, lead, and chord fundamental range (180Hz - 900Hz)
+      const weight = freq < 85 ? 0.65 : (freq < 200 ? 1.2 : (freq < 900 ? 1.6 : (freq < 1500 ? 1.1 : 0.7)));
       const score = rawVal * weight;
 
       if (score > bestScore) {
