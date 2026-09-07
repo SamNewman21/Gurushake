@@ -97,20 +97,22 @@ body {
 }
 
 .center-stage.with-video .plate-wrapper {
-  width: min(100%, calc(100vh - 20rem));
-  height: min(100%, calc(100vh - 20rem));
-  max-width: 440px;
-  max-height: 440px;
+  width: min(calc(100% * var(--plate-scale, 1)), calc((100vh - 20rem) * var(--plate-scale, 1)));
+  height: min(calc(100% * var(--plate-scale, 1)), calc((100vh - 20rem) * var(--plate-scale, 1)));
+  max-width: calc(440px * var(--plate-scale, 1));
+  max-height: calc(440px * var(--plate-scale, 1));
+  margin: 0 auto;
   flex-shrink: 0;
 }
 
 .plate-wrapper {
-  width: min(100%, calc(100vh - 3.5rem));
-  height: min(100%, calc(100vh - 3.5rem));
-  max-width: 620px;
-  max-height: 620px;
+  width: min(calc(100% * var(--plate-scale, 1)), calc((100vh - 3.5rem) * var(--plate-scale, 1)));
+  height: min(calc(100% * var(--plate-scale, 1)), calc((100vh - 3.5rem) * var(--plate-scale, 1)));
+  max-width: calc(620px * var(--plate-scale, 1));
+  max-height: calc(620px * var(--plate-scale, 1));
   aspect-ratio: 1 / 1;
   position: relative;
+  margin: auto;
   border-radius: 24px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -122,8 +124,106 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 1;
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  flex-shrink: 0;
+  transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1), height 0.22s cubic-bezier(0.16, 1, 0.3, 1), max-width 0.22s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Floating Stage Zoom Toolbar */
+.stage-zoom-controls {
+  position: absolute;
+  top: 1rem;
+  right: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: rgba(15, 15, 20, 0.78);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  padding: 0.25rem 0.45rem;
+  z-index: 20;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  transition: all 0.2s ease;
+}
+
+.stage-zoom-controls:hover {
+  border-color: rgba(0, 243, 255, 0.35);
+  box-shadow: 0 0 15px rgba(0, 243, 255, 0.15);
+}
+
+.zoom-btn {
+  background: transparent;
+  border: none;
+  color: #aaa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.zoom-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #00f3ff;
+}
+
+.zoom-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.zoom-reset-btn {
+  background: transparent;
+  border: none;
+  color: #e0e0e0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.45rem;
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: monospace;
+  transition: all 0.15s ease;
+}
+
+.zoom-reset-btn:hover {
+  background: rgba(0, 243, 255, 0.15);
+  color: #00f3ff;
+}
+
+.size-presets-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+
+.preset-pill-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 0.35rem 0.2rem;
+  color: #bbb;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.preset-pill-btn:hover {
+  background: rgba(0, 243, 255, 0.12);
+  border-color: rgba(0, 243, 255, 0.3);
+  color: #00f3ff;
+}
+
+.preset-pill-btn.active {
+  background: rgba(0, 243, 255, 0.22);
+  border-color: #00f3ff;
+  color: #00f3ff;
+  box-shadow: 0 0 10px rgba(0, 243, 255, 0.3);
 }
 
 .plate-canvas-container {

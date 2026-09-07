@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, ZoomIn, ZoomOut, Scaling } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -117,6 +117,9 @@ function App() {
 
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
+
+  // Board Size / Scale (0.5 to 1.5)
+  const [plateScale, setPlateScale] = useState<number>(1.0)
 
   // Rhythmic Pulse & Tempo state
   const [isPulsing, setIsPulsing] = useState<boolean>(false)
@@ -931,6 +934,33 @@ function App() {
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
       <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''}`}>
+        {/* Floating Stage Zoom / Size Toolbar */}
+        <div className="stage-zoom-controls">
+          <button 
+            className="zoom-btn" 
+            title="Make board smaller"
+            disabled={plateScale <= 0.5}
+            onClick={() => setPlateScale(prev => Math.max(0.5, Math.round((prev - 0.1) * 10) / 10))}
+          >
+            <ZoomOut size={14} />
+          </button>
+          <button 
+            className="zoom-reset-btn" 
+            title="Reset board size to 100%"
+            onClick={() => setPlateScale(1.0)}
+          >
+            {Math.round(plateScale * 100)}%
+          </button>
+          <button 
+            className="zoom-btn" 
+            title="Make board larger"
+            disabled={plateScale >= 1.5}
+            onClick={() => setPlateScale(prev => Math.min(1.5, Math.round((prev + 0.1) * 10) / 10))}
+          >
+            <ZoomIn size={14} />
+          </button>
+        </div>
+
         {/* Synchronized Video Player Above Plate (File or YouTube URL) */}
         {((isVideoFile && videoSrc) || youtubeVideoId) && (
           <div className="stage-video-card">
@@ -1038,7 +1068,10 @@ function App() {
           </div>
         )}
 
-        <div className="plate-wrapper">
+        <div 
+          className="plate-wrapper"
+          style={{ '--plate-scale': plateScale } as React.CSSProperties}
+        >
           <CymaticsPlate 
             n={n} 
             m={m} 
@@ -1116,6 +1149,44 @@ function App() {
                 value={particleCount} 
                 onChange={(e) => setParticleCount(parseInt(e.target.value))} 
               />
+            </div>
+          </section>
+
+          {/* Board Size / Scale */}
+          <section className="control-group">
+            <div className="group-title">
+              <Scaling size={14} />
+              <span>Board Size</span>
+            </div>
+            <div className="control-item">
+              <div className="control-header">
+                <span className="control-label">Scale</span>
+                <span className="control-val">{Math.round(plateScale * 100)}%</span>
+              </div>
+              <input 
+                type="range" 
+                min="0.5" 
+                max="1.5" 
+                step="0.05" 
+                value={plateScale} 
+                onChange={(e) => setPlateScale(parseFloat(e.target.value))} 
+              />
+            </div>
+            <div className="size-presets-row">
+              {[
+                { label: '70%', val: 0.7 },
+                { label: 'Default', val: 1.0 },
+                { label: '125%', val: 1.25 },
+                { label: '150%', val: 1.5 },
+              ].map((preset) => (
+                <button
+                  key={preset.val}
+                  onClick={() => setPlateScale(preset.val)}
+                  className={`preset-pill-btn ${plateScale === preset.val ? 'active' : ''}`}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
           </section>
 
