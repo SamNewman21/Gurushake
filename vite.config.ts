@@ -65,7 +65,6 @@ function youtubeProxyPlugin(): Plugin {
 
           await ensureDirsAndBinary()
 
-          const audioFile = path.join(cacheDir, `${videoId}.m4a`)
           const metaFile = path.join(cacheDir, `${videoId}.json`)
 
           let title = 'YouTube Audio Track'
@@ -79,16 +78,26 @@ function youtubeProxyPlugin(): Plugin {
             } catch {}
           }
 
+          const findCachedAudioFile = () => {
+            if (!fs.existsSync(cacheDir)) return null
+            const files = fs.readdirSync(cacheDir)
+            const match = files.find(f => f.startsWith(`${videoId}.`) && !f.endsWith('.json') && !f.endsWith('.part'))
+            return match ? path.join(cacheDir, match) : null
+          }
+
+          let existingAudio = findCachedAudioFile()
+
           // Download audio if not cached yet
-          if (!fs.existsSync(audioFile) || !fs.existsSync(metaFile)) {
+          if (!existingAudio || !fs.existsSync(metaFile)) {
             console.log(`[YouTube Server] Fetching YouTube audio for ${videoId}...`)
             const { stdout } = await execFileAsync(ytDlpPath, [
               '--no-check-certificate',
               '--no-warnings',
+              '--no-simulate',
               '--print',
               '%(title)s###%(duration)s',
               '-f',
-              'ba[ext=m4a]/ba/b',
+              'ba[ext=m4a]/ba[ext=webm]/ba',
               '-o',
               path.join(cacheDir, '%(id)s.%(ext)s'),
               `https://www.youtube.com/watch?v=${videoId}`
@@ -99,7 +108,8 @@ function youtubeProxyPlugin(): Plugin {
             if (parts[1]) duration = parseFloat(parts[1]) || 0
 
             fs.writeFileSync(metaFile, JSON.stringify({ title, duration, videoId }), 'utf8')
-            console.log(`[YouTube Server] Audio ready: "${title}" (${duration}s)`)
+            existingAudio = findCachedAudioFile()
+            console.log(`[YouTube Server] Audio ready: "${title}" (${duration}s) -> ${existingAudio}`)
           }
 
           res.statusCode = 200
@@ -134,19 +144,24 @@ function youtubeProxyPlugin(): Plugin {
             return
           }
 
-          const audioFile = path.join(cacheDir, `${videoId}.m4a`)
-          if (!fs.existsSync(audioFile)) {
+          const files = fs.existsSync(cacheDir) ? fs.readdirSync(cacheDir) : []
+          const found = files.find(f => f.startsWith(`${videoId}.`) && !f.endsWith('.json') && !f.endsWith('.part'))
+          if (!found) {
             res.statusCode = 404
             res.end('Audio file not found')
             return
           }
+
+          const audioFile = path.join(cacheDir, found)
+          const ext = path.extname(audioFile).toLowerCase()
+          const mimeType = ext === '.webm' ? 'audio/webm' : (ext === '.mp3' ? 'audio/mpeg' : 'audio/mp4')
 
           const stat = fs.statSync(audioFile)
           const range = req.headers.range
 
           res.setHeader('Access-Control-Allow-Origin', '*')
           res.setHeader('Accept-Ranges', 'bytes')
-          res.setHeader('Content-Type', 'audio/mp4')
+          res.setHeader('Content-Type', mimeType)
 
           if (range) {
             const parts = range.replace(/bytes=/, '').split('-')

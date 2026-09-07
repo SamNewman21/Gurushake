@@ -307,10 +307,17 @@ function App() {
       setMediaFileName(data.title)
 
       setIsVideoFile(false)
-      setVideoSrc('')
+      // Fetch audio as Blob and load via loadMediaFile for zero-latency, reliable playback
+      const audioRes = await fetch(data.audioUrl)
+      if (!audioRes.ok) {
+        throw new Error(`Failed to retrieve audio stream (${audioRes.status})`)
+      }
+      const audioBlob = await audioRes.blob()
+      const ext = audioBlob.type.includes('webm') ? 'webm' : 'm4a'
+      const audioFile = new File([audioBlob], `${data.title}.${ext}`, { type: audioBlob.type || 'audio/mp4' })
 
-      const engineRes = audioEngine.loadMediaUrl(
-        data.audioUrl,
+      const engineRes = audioEngine.loadMediaFile(
+        audioFile,
         (pitchHz) => {
           setDetectedMediaFreq(pitchHz)
           if (pitchHz > 0) {
