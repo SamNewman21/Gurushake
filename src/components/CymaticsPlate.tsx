@@ -185,35 +185,62 @@ export const CymaticsPlate = ({
           transitionBoost.current = Math.max(0, transitionBoost.current - 0.04)
         }
 
-        // Physics scaling: higher frequency = more energy/jitter
-        // Transition boost provides immediate kinetic responsiveness during musical note changes!
+        // Continuous acoustic circulation (Faraday convection)
+        // Gently re-circulates particles from dead corners/edges back into active vibration zones
+        // so the plate NEVER becomes sparse or trapped in corners!
+        const recirculateBatch = Math.max(20, Math.floor(particleCount * 0.0025))
+        for (let r = 0; r < recirculateBatch; r++) {
+          const pIdx = Math.floor(Math.random() * particleCount) * 3
+          const px = positions[pIdx]
+          const py = positions[pIdx + 1]
+          // If stuck near outer edge or corner, respawn into the active standing wave field
+          if (Math.abs(px) > 0.86 || Math.abs(py) > 0.86 || (Math.abs(px) < 0.06 && Math.abs(py) < 0.06)) {
+            positions[pIdx] = (Math.random() - 0.5) * 1.6
+            positions[pIdx + 1] = (Math.random() - 0.5) * 1.6
+          }
+        }
+
+        // Physics scaling: higher frequency = more energetic migration
         const boost = transitionBoost.current
         const physicsScale = Math.pow(Math.max(35, freq) / 200, 0.35)
-        const vScale = (0.018 + boost * 0.055) * physicsScale
-        const jBase = (0.0035 + boost * 0.012) * physicsScale
-        const jIntense = (0.006 + boost * 0.008) * physicsScale
+        const vScale = (0.022 + boost * 0.065) * physicsScale
+        const jBase = (0.0025 + boost * 0.010) * physicsScale
+        const jIntense = (0.005 + boost * 0.008) * physicsScale
 
         for (let i = 0; i < particleCount; i++) {
-          const x = positions[i * 3]
-          const y = positions[i * 3 + 1]
+          let x = positions[i * 3]
+          let y = positions[i * 3 + 1]
           
           const intensity = engine.getVibrationAt(x, y)
           const { dx, dy } = engine.getGradientAt(x, y)
           
-          // Move toward nodes
-          positions[i * 3] -= dx * vScale * intensity
-          positions[i * 3 + 1] -= dy * vScale * intensity
+          // Anti-corner trap force: acoustic radiation pressure away from the 4 outer corner tips
+          const ax = Math.abs(x)
+          const ay = Math.abs(y)
+          let pushX = 0
+          let pushY = 0
+          if (ax > 0.80 && ay > 0.80) {
+            pushX = -Math.sign(x) * 0.006
+            pushY = -Math.sign(y) * 0.006
+          }
 
-          // Jitter
+          // Move toward nodes (areas of minimum vibration)
+          x -= dx * vScale * intensity - pushX
+          y -= dy * vScale * intensity - pushY
+
+          // Jitter (high vibration kicks sand into the air; zero vibration lets it settle)
           const jitter = jBase + (jIntense * intensity)
-          positions[i * 3] += (Math.random() - 0.5) * jitter
-          positions[i * 3 + 1] += (Math.random() - 0.5) * jitter
+          x += (Math.random() - 0.5) * jitter
+          y += (Math.random() - 0.5) * jitter
 
-          // Bounds
-          if (positions[i * 3] > 1) positions[i * 3] = 0.99
-          if (positions[i * 3] < -1) positions[i * 3] = -0.99
-          if (positions[i * 3 + 1] > 1) positions[i * 3 + 1] = 0.99
-          if (positions[i * 3 + 1] < -1) positions[i * 3 + 1] = -0.99
+          // Soft reflective bounds (bounces sand inward, prevents edge accumulation)
+          if (x > 0.98) x = 0.95 - Math.random() * 0.04
+          else if (x < -0.98) x = -0.95 + Math.random() * 0.04
+          if (y > 0.98) y = 0.95 - Math.random() * 0.04
+          else if (y < -0.98) y = -0.95 + Math.random() * 0.04
+
+          positions[i * 3] = x
+          positions[i * 3 + 1] = y
         }
         geometry.attributes.position.needsUpdate = true
 
