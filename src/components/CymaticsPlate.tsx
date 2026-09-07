@@ -111,35 +111,27 @@ export const CymaticsPlate = ({
 
     // Scene setup
     const scene = new THREE.Scene()
+    scene.background = new THREE.Color(0x09090d)
 
-    // Orthographic Camera: maps the [-1, 1] Chladni coordinate space to fully fill the panel
-    const aspect = width / height
-    const camera = new THREE.OrthographicCamera(
-      aspect >= 1 ? -aspect : -1,
-      aspect >= 1 ? aspect : 1,
-      aspect >= 1 ? 1 : 1 / aspect,
-      aspect >= 1 ? -1 : -1 / aspect,
-      0.01,
-      100
-    )
+    // Orthographic Camera: strictly maps the [-1, 1] normalized wave coordinates to 100% of the panel
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100)
     camera.position.z = 10
     
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true })
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.setClearColor(0x09090d, 1)
     renderer.setSize(width, height, false)
     renderer.domElement.style.display = 'block'
     renderer.domElement.style.width = '100%'
     renderer.domElement.style.height = '100%'
+    renderer.domElement.style.borderRadius = 'inherit'
+
+    // Clean up any stale canvases from prior mounts or Fast Refresh
+    while (container.firstChild) {
+      container.removeChild(container.firstChild)
+    }
     container.appendChild(renderer.domElement)
     onCanvasReady?.(renderer.domElement)
-
-    // Plate background mesh that seamlessly covers the entire panel
-    const plate = new THREE.Mesh(
-      new THREE.PlaneGeometry(10, 10),
-      new THREE.MeshBasicMaterial({ color: 0x09090d })
-    )
-    plate.position.z = -0.1
-    scene.add(plate)
 
     // Particles
     const geometry = new THREE.BufferGeometry()
@@ -154,10 +146,10 @@ export const CymaticsPlate = ({
     
     const pointsMaterial = new THREE.PointsMaterial({ 
       color: new THREE.Color(particleColor), 
-      size: 0.75, 
+      size: 1.3, 
       sizeAttenuation: false, 
       transparent: true, 
-      opacity: frequency === 0 ? 0 : 0.75,
+      opacity: frequency === 0 ? 0 : 0.85,
       blending: THREE.AdditiveBlending 
     })
     materialRef.current = pointsMaterial
@@ -250,18 +242,10 @@ export const CymaticsPlate = ({
       renderer.setSize(w, h, false)
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 
-      const aspect = w / h
-      if (aspect >= 1) {
-        camera.left = -aspect
-        camera.right = aspect
-        camera.top = 1
-        camera.bottom = -1
-      } else {
-        camera.left = -1
-        camera.right = 1
-        camera.top = 1 / aspect
-        camera.bottom = -1 / aspect
-      }
+      camera.left = -1
+      camera.right = 1
+      camera.top = 1
+      camera.bottom = -1
       camera.updateProjectionMatrix()
     }
 

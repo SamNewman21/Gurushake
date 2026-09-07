@@ -86,6 +86,7 @@ body {
   min-height: 0;
   overflow: hidden;
   padding: 0.5rem;
+  container-type: size;
   transition: all 0.3s ease;
 }
 
@@ -97,13 +98,12 @@ body {
 }
 
 .center-stage.with-video .plate-wrapper {
-  --max-stage-fit: min(calc(100% - 1.5rem), calc(100vh - 21rem));
-  --base-size: min(390px, calc(var(--max-stage-fit) * 0.85));
-  --scaled-size: calc(var(--base-size) * var(--plate-scale, 1));
-  --actual-size: min(var(--scaled-size), var(--max-stage-fit));
+  --scale: var(--plate-scale, 1);
+  --max-stage-fit: min(calc(100cqh - 22rem), calc(100cqw - 2rem));
+  --plate-size: min(calc(var(--max-stage-fit) * 0.95 * var(--scale)), var(--max-stage-fit));
 
-  width: var(--actual-size);
-  height: var(--actual-size);
+  width: var(--plate-size);
+  height: var(--plate-size);
   max-width: var(--max-stage-fit);
   max-height: var(--max-stage-fit);
   margin: 0 auto;
@@ -111,14 +111,13 @@ body {
 }
 
 .plate-wrapper {
-  /* Dynamic stage sizing that guarantees 100% viewport centering and NEVER overflows */
-  --max-stage-fit: min(calc(100% - 1.5rem), calc(100vh - 3.5rem));
-  --base-size: min(540px, calc(var(--max-stage-fit) * 0.8));
-  --scaled-size: calc(var(--base-size) * var(--plate-scale, 1));
-  --actual-size: min(var(--scaled-size), var(--max-stage-fit));
+  --scale: var(--plate-scale, 1);
+  /* Make the board much larger: at default (1.0) it fills ~92% of available stage space */
+  --max-stage-fit: min(calc(100cqh - 1.5rem), calc(100cqw - 1.5rem));
+  --plate-size: min(calc(var(--max-stage-fit) * 0.92 * var(--scale)), var(--max-stage-fit));
 
-  width: var(--actual-size);
-  height: var(--actual-size);
+  width: var(--plate-size);
+  height: var(--plate-size);
   max-width: var(--max-stage-fit);
   max-height: var(--max-stage-fit);
   aspect-ratio: 1 / 1;
@@ -126,16 +125,16 @@ body {
   margin: auto;
   border-radius: 24px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 
-    0 25px 50px -12px rgba(0, 0, 0, 0.9),
-    0 0 40px rgba(0, 243, 255, 0.05);
+    0 25px 60px -12px rgba(0, 0, 0, 0.95),
+    0 0 50px rgba(0, 243, 255, 0.08);
   background: #09090d;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1), height 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1), height 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Floating Stage Zoom Toolbar */

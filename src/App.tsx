@@ -1073,6 +1073,7 @@ function App() {
           style={{ '--plate-scale': plateScale } as React.CSSProperties}
         >
           <CymaticsPlate 
+            key="full-plate-v3"
             n={n} 
             m={m} 
             frequency={resonantFrequency} 
