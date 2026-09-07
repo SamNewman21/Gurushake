@@ -1,12 +1,15 @@
 /**
  * AudioEngine handles the synthesis of resonant frequencies for Cymatics,
  * live microphone audio input and pitch detection,
+ * browser tab/window audio streaming (YouTube, Spotify, etc.),
  * as well as Audio/Video file playback & real-time frequency analysis.
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private oscillator: OscillatorNode | null = null;
   private gainNode: GainNode | null = null;
+  private mediaGainNode: GainNode | null = null;
+  private currentVolume: number = 0.15;
   private baseFrequency: number = 100;
   private streamDestination: MediaStreamAudioDestinationNode | null = null;
 
@@ -16,6 +19,13 @@ export class AudioEngine {
   private analyserNode: AnalyserNode | null = null;
   private micAnimFrameId: number | null = null;
   private isMicActive: boolean = false;
+
+  // Tab Audio Stream (YouTube / Spotify / Browser Tab) properties
+  private tabStream: MediaStream | null = null;
+  private tabSource: MediaStreamAudioSourceNode | null = null;
+  private tabAnalyserNode: AnalyserNode | null = null;
+  private tabAnimFrameId: number | null = null;
+  private isTabAudioActive: boolean = false;
 
   // Media File (Audio / Video) analysis properties
   private mediaElement: HTMLAudioElement | HTMLVideoElement | null = null;
@@ -31,11 +41,18 @@ export class AudioEngine {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
       this.gainNode = this.ctx.createGain();
+      this.mediaGainNode = this.ctx.createGain();
       this.streamDestination = this.ctx.createMediaStreamDestination();
       
+      // Synth gain connections
       this.gainNode.connect(this.ctx.destination);
       this.gainNode.connect(this.streamDestination);
-      this.gainNode.gain.value = 0.1; // Default volume
+      this.gainNode.gain.value = this.currentVolume;
+
+      // Media (MP3 / Video / Tab) gain connections: ensures sound doesn't blast or distort
+      this.mediaGainNode.connect(this.ctx.destination);
+      this.mediaGainNode.connect(this.streamDestination);
+      this.mediaGainNode.gain.value = this.currentVolume;
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
@@ -73,6 +90,7 @@ export class AudioEngine {
   public stop() {
     if (this.oscillator) {
       this.oscillator.stop();
+      this.oscillator.disconnect();
       this.oscillator = null;
     }
   }
@@ -82,8 +100,14 @@ export class AudioEngine {
   }
 
   public setVolume(val: number) {
-    if (this.gainNode && this.ctx) {
-      this.gainNode.gain.setTargetAtTime(val, this.ctx.currentTime, 0.05);
+    this.currentVolume = Math.max(0, Math.min(1, val));
+    if (this.ctx) {
+      if (this.gainNode) {
+        this.gainNode.gain.setTargetAtTime(this.currentVolume, this.ctx.currentTime, 0.05);
+      }
+      if (this.mediaGainNode) {
+        this.mediaGainNode.gain.setTargetAtTime(this.currentVolume, this.ctx.currentTime, 0.05);
+      }
     }
   }
 
@@ -98,11 +122,18 @@ export class AudioEngine {
     return this.mediaElement;
   }
 
+  public getTabStream(): MediaStream | null {
+    return this.tabStream;
+  }
+
+  public isTabStreaming(): boolean {
+    return this.isTabAudioActive;
+  }
+
   /**
    * Starts capturing live microphone audio input and runs continuous pitch detection.
-   * Calls onPitchDetected(detectedFrequencyInHz) on every audio frame.
    */
-  public async startMic(onPitchDetected: (freq: number) => void): Promise<boolean> {
+  public async startMic(onPitchDetected: (freq: number, energy?: number) => void): Promise<boolean> {
     this.init();
     if (!this.ctx) return false;
 
@@ -111,21 +142,40 @@ export class AudioEngine {
       this.micSource = this.ctx.createMediaStreamSource(this.micStream);
       this.analyserNode = this.ctx.createAnalyser();
       this.analyserNode.fftSize = 2048;
+      this.analyserNode.smoothingTimeConstant = 0.6;
       this.micSource.connect(this.analyserNode);
 
       this.isMicActive = true;
-      const buffer = new Float32Array(this.analyserNode.fftSize);
+      let lastGoodPitch = 0;
+      let lastUpdateTime = 0;
+      let silentCount = 0;
 
       const detectPitch = () => {
         if (!this.isMicActive || !this.analyserNode || !this.ctx) return;
 
-        this.analyserNode.getFloatTimeDomainData(buffer);
-        const pitch = this.autoCorrelate(buffer, this.ctx.sampleRate);
+        const { pitch, energy } = this.detectMusicalPitch(this.analyserNode, this.ctx.sampleRate);
+        const now = performance.now();
 
-        if (pitch > 0 && pitch >= 20 && pitch <= 4000) {
-          onPitchDetected(Math.round(pitch));
+        if (pitch > 0) {
+          silentCount = 0;
+          if (lastGoodPitch === 0) {
+            lastGoodPitch = pitch;
+          } else {
+            lastGoodPitch = Math.round(lastGoodPitch * 0.7 + pitch * 0.3);
+          }
+
+          if (now - lastUpdateTime >= 90) {
+            lastUpdateTime = now;
+            onPitchDetected(lastGoodPitch, energy);
+          }
         } else {
-          onPitchDetected(0);
+          silentCount++;
+          if (silentCount > 50) {
+            if (lastGoodPitch !== 0) {
+              lastGoodPitch = 0;
+              onPitchDetected(0, 0);
+            }
+          }
         }
 
         this.micAnimFrameId = requestAnimationFrame(detectPitch);
@@ -145,7 +195,6 @@ export class AudioEngine {
    */
   public stopMic() {
     this.isMicActive = false;
-
     if (this.micAnimFrameId !== null) {
       cancelAnimationFrame(this.micAnimFrameId);
       this.micAnimFrameId = null;
@@ -165,11 +214,154 @@ export class AudioEngine {
   }
 
   /**
+   * Starts capturing live audio and optional video from another browser tab (e.g. YouTube, Spotify)
+   * using native getDisplayMedia with zero servers or backend required!
+   */
+  public async startTabAudio(
+    onPitchDetected: (freq: number, energy?: number) => void,
+    onEnded: () => void,
+    videoDomTarget?: HTMLVideoElement | null
+  ): Promise<{ success: boolean; hasAudio: boolean; hasVideo: boolean; title?: string }> {
+    this.init();
+    if (!this.ctx) return { success: false, hasAudio: false, hasVideo: false };
+
+    this.stopTabAudio();
+    if (this.isMicActive) this.stopMic();
+    if (this.isMediaActive) this.stopMedia();
+
+    try {
+      // Prompt user to select an open browser tab (e.g. YouTube)
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        } as any,
+      });
+
+      const audioTracks = stream.getAudioTracks();
+      if (audioTracks.length === 0) {
+        // User didn't enable "Share tab audio" in the browser popup
+        stream.getTracks().forEach((t) => t.stop());
+        return { success: false, hasAudio: false, hasVideo: false };
+      }
+
+      this.tabStream = stream;
+      this.tabSource = this.ctx.createMediaStreamSource(stream);
+      this.tabAnalyserNode = this.ctx.createAnalyser();
+      this.tabAnalyserNode.fftSize = 2048;
+      this.tabAnalyserNode.smoothingTimeConstant = 0.75;
+
+      // Route tab audio: tabSource -> tabAnalyserNode -> mediaGainNode -> speakers & recording stream
+      this.tabSource.connect(this.tabAnalyserNode);
+      if (this.mediaGainNode) {
+        this.tabAnalyserNode.connect(this.mediaGainNode);
+      } else {
+        this.tabAnalyserNode.connect(this.ctx.destination);
+      }
+
+      // If user selected a tab with video and provided videoDomTarget, attach live stream to video player above plate!
+      const videoTracks = stream.getVideoTracks();
+      const hasVideo = videoTracks.length > 0;
+      let streamTitle = 'YouTube / Tab Stream';
+      if (videoTracks.length > 0 && videoTracks[0].label) {
+        streamTitle = videoTracks[0].label;
+      }
+
+      if (hasVideo && videoDomTarget) {
+        videoDomTarget.srcObject = stream;
+        videoDomTarget.play().catch(() => {});
+      }
+
+      // Detect when user clicks "Stop Sharing" on the browser bar or closes the tab
+      const endTriggerTrack = audioTracks[0] || videoTracks[0];
+      if (endTriggerTrack) {
+        endTriggerTrack.onended = () => {
+          this.stopTabAudio();
+          onEnded();
+        };
+      }
+
+      this.isTabAudioActive = true;
+      let lastKnownGoodPitch = 0;
+      let lastUpdateTime = 0;
+      let silentFramesCount = 0;
+
+      const analyzeTabPitch = () => {
+        if (!this.isTabAudioActive || !this.tabAnalyserNode || !this.ctx) return;
+
+        const { pitch, energy } = this.detectMusicalPitch(this.tabAnalyserNode, this.ctx.sampleRate);
+        const now = performance.now();
+
+        if (pitch > 0) {
+          silentFramesCount = 0;
+          if (lastKnownGoodPitch === 0) {
+            lastKnownGoodPitch = pitch;
+          } else {
+            const ratio = pitch / lastKnownGoodPitch;
+            const isNoteChange = ratio > 1.25 || ratio < 0.8;
+            const smoothing = isNoteChange ? 0.45 : 0.22;
+            lastKnownGoodPitch = Math.round(lastKnownGoodPitch * (1 - smoothing) + pitch * smoothing);
+          }
+
+          if (now - lastUpdateTime >= 90) {
+            lastUpdateTime = now;
+            onPitchDetected(lastKnownGoodPitch, energy);
+          }
+        } else {
+          silentFramesCount++;
+          if (silentFramesCount > 75) {
+            if (lastKnownGoodPitch !== 0) {
+              lastKnownGoodPitch = 0;
+              onPitchDetected(0, 0);
+            }
+          } else if (lastKnownGoodPitch > 0 && now - lastUpdateTime >= 90) {
+            onPitchDetected(lastKnownGoodPitch, energy);
+          }
+        }
+
+        this.tabAnimFrameId = requestAnimationFrame(analyzeTabPitch);
+      };
+
+      analyzeTabPitch();
+      return { success: true, hasAudio: true, hasVideo, title: streamTitle };
+    } catch (err) {
+      console.error('Failed to capture tab audio:', err);
+      this.stopTabAudio();
+      return { success: false, hasAudio: false, hasVideo: false };
+    }
+  }
+
+  /**
+   * Stops browser tab stream capture and cleans up all audio/video tracks.
+   */
+  public stopTabAudio() {
+    this.isTabAudioActive = false;
+    if (this.tabAnimFrameId !== null) {
+      cancelAnimationFrame(this.tabAnimFrameId);
+      this.tabAnimFrameId = null;
+    }
+
+    if (this.tabSource) {
+      this.tabSource.disconnect();
+      this.tabSource = null;
+    }
+
+    if (this.tabStream) {
+      this.tabStream.getTracks().forEach((track) => track.stop());
+      this.tabStream = null;
+    }
+
+    this.tabAnalyserNode = null;
+  }
+
+  /**
    * Loads an uploaded Audio or Video file for simultaneous playback and live frequency analysis.
    */
   public loadMediaFile(
     file: File,
-    onPitchDetected: (freq: number) => void,
+    onPitchDetected: (freq: number, energy?: number) => void,
     onTimeUpdate: (currentTime: number, duration: number) => void,
     onEnded: () => void,
     videoDomTarget?: HTMLVideoElement | null
@@ -194,12 +386,15 @@ export class AudioEngine {
       this.mediaSourceNode = this.ctx.createMediaElementSource(elem);
       this.mediaAnalyserNode = this.ctx.createAnalyser();
       this.mediaAnalyserNode.fftSize = 2048;
+      this.mediaAnalyserNode.smoothingTimeConstant = 0.75; // Smooth spectral response
 
-      // Connect media source to analyser, destination (speakers), AND streamDestination (for recording!)
+      // Route audio: mediaSourceNode -> mediaAnalyserNode -> mediaGainNode -> speakers & video recording stream
+      // This prevents loud MP3s from clipping/distorting the speakers and enables full Master Volume control!
       this.mediaSourceNode.connect(this.mediaAnalyserNode);
-      this.mediaSourceNode.connect(this.ctx.destination);
-      if (this.streamDestination) {
-        this.mediaSourceNode.connect(this.streamDestination);
+      if (this.mediaGainNode) {
+        this.mediaAnalyserNode.connect(this.mediaGainNode);
+      } else {
+        this.mediaAnalyserNode.connect(this.ctx.destination);
       }
 
       elem.ontimeupdate = () => {
@@ -215,20 +410,50 @@ export class AudioEngine {
         onEnded();
       };
 
-      const buffer = new Float32Array(this.mediaAnalyserNode.fftSize);
       this.isMediaActive = true;
+      let lastKnownGoodPitch = 0;
+      let lastUpdateTime = 0;
+      let silentFramesCount = 0;
 
       const analyzeMediaPitch = () => {
         if (!this.isMediaActive || !this.mediaAnalyserNode || !this.ctx || !this.mediaElement) return;
 
         if (!this.mediaElement.paused && !this.mediaElement.ended) {
-          this.mediaAnalyserNode.getFloatTimeDomainData(buffer);
-          const pitch = this.autoCorrelate(buffer, this.ctx.sampleRate);
+          const { pitch, energy } = this.detectMusicalPitch(this.mediaAnalyserNode, this.ctx.sampleRate);
+          const now = performance.now();
 
-          if (pitch > 0 && pitch >= 20 && pitch <= 4000) {
-            onPitchDetected(Math.round(pitch));
+          if (pitch > 0) {
+            silentFramesCount = 0;
+
+            // Exponential frequency smoothing to prevent rapid erratic mode jumping
+            if (lastKnownGoodPitch === 0) {
+              lastKnownGoodPitch = pitch;
+            } else {
+              const ratio = pitch / lastKnownGoodPitch;
+              const isNoteChange = ratio > 1.25 || ratio < 0.8;
+              const smoothing = isNoteChange ? 0.45 : 0.22;
+              lastKnownGoodPitch = Math.round(lastKnownGoodPitch * (1 - smoothing) + pitch * smoothing);
+            }
+
+            // Rate-limit pattern updates to ~10-12 per second (90ms)
+            // This gives Chladni particles physical time to assemble into the true resonant geometry!
+            if (now - lastUpdateTime >= 90) {
+              lastUpdateTime = now;
+              onPitchDetected(lastKnownGoodPitch, energy);
+            }
           } else {
-            onPitchDetected(0);
+            silentFramesCount++;
+            // During drum hits, pauses, or percussive transients, HOLD the last active musical pitch
+            // rather than dropping to 0 (which wiped out the particle plate).
+            // Only clear to 0 if the track is actually silent for > 1.2 seconds (75 frames).
+            if (silentFramesCount > 75) {
+              if (lastKnownGoodPitch !== 0) {
+                lastKnownGoodPitch = 0;
+                onPitchDetected(0, 0);
+              }
+            } else if (lastKnownGoodPitch > 0 && (now - lastUpdateTime >= 90)) {
+              onPitchDetected(lastKnownGoodPitch, energy);
+            }
           }
         }
 
@@ -293,66 +518,70 @@ export class AudioEngine {
   }
 
   /**
-   * Autocorrelation algorithm for robust fundamental pitch detection.
-   * Returns detected frequency in Hz, or -1 if silent/unpitched.
+   * High-accuracy harmonic musical pitch & energy detection for polyphonic music (MP3/Video/YouTube).
+   * Combines spectral peak bin analysis with parabolic interpolation and harmonic weighting.
    */
-  private autoCorrelate(buf: Float32Array, sampleRate: number): number {
-    let sumOfSquares = 0;
-    for (let i = 0; i < buf.length; i++) {
-      const val = buf[i];
-      sumOfSquares += val * val;
-    }
-    const rms = Math.sqrt(sumOfSquares / buf.length);
-    if (rms < 0.012) return -1; // Silence threshold
+  private detectMusicalPitch(analyser: AnalyserNode, sampleRate: number): { pitch: number; energy: number } {
+    const bufferLength = analyser.frequencyBinCount; // 1024
+    const freqData = new Uint8Array(bufferLength);
+    const timeData = new Float32Array(analyser.fftSize);
 
-    let r1 = 0;
-    let r2 = buf.length - 1;
-    const thres = 0.2;
-    for (let i = 0; i < buf.length / 2; i++) {
-      if (Math.abs(buf[i]) < thres) {
-        r1 = i;
-        break;
-      }
+    analyser.getByteFrequencyData(freqData);
+    analyser.getFloatTimeDomainData(timeData);
+
+    // Compute RMS signal volume
+    let sumSq = 0;
+    for (let i = 0; i < timeData.length; i++) {
+      sumSq += timeData[i] * timeData[i];
     }
-    for (let i = 1; i < buf.length / 2; i++) {
-      if (Math.abs(buf[buf.length - i]) < thres) {
-        r2 = buf.length - i;
-        break;
-      }
+    const rms = Math.sqrt(sumSq / timeData.length);
+
+    // Silence gate
+    if (rms < 0.005) {
+      return { pitch: 0, energy: 0 };
     }
 
-    const trimmedBuf = buf.slice(r1, r2);
-    const c = new Float32Array(trimmedBuf.length);
+    const binWidth = sampleRate / analyser.fftSize; // ~21.5 Hz
+    const minBin = Math.max(1, Math.floor(40 / binWidth));     // 40 Hz (low bass)
+    const maxBin = Math.min(bufferLength - 2, Math.floor(2200 / binWidth)); // 2200 Hz (upper melody)
 
-    for (let i = 0; i < trimmedBuf.length; i++) {
-      for (let j = 0; j < trimmedBuf.length - i; j++) {
-        c[i] += trimmedBuf[j] * trimmedBuf[j + i];
-      }
-    }
+    let bestScore = 0;
+    let bestBin = -1;
 
-    let d = 0;
-    while (c[d] > c[d + 1]) d++;
+    for (let i = minBin; i <= maxBin; i++) {
+      const freq = i * binWidth;
+      const rawVal = freqData[i];
+      if (rawVal < 25) continue; // Noise floor
 
-    let maxval = -1;
-    let maxpos = -1;
-    for (let i = d; i < trimmedBuf.length; i++) {
-      if (c[i] > maxval) {
-        maxval = c[i];
-        maxpos = i;
+      // Harmonic & tonal weighting: favor root notes and melody (60Hz - 900Hz)
+      const weight = freq < 120 ? 1.5 : (freq < 700 ? 1.3 : (freq < 1400 ? 0.9 : 0.6));
+      const score = rawVal * weight;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestBin = i;
       }
     }
 
-    let T0 = maxpos;
-    if (T0 <= 0 || T0 >= trimmedBuf.length - 1) return -1;
+    if (bestBin <= 0 || bestScore < 30) {
+      return { pitch: 0, energy: Math.min(1, rms * 3.5) };
+    }
 
-    const x1 = c[T0 - 1];
-    const x2 = c[T0];
-    const x3 = c[T0 + 1];
-    const a = (x1 + x3 - 2 * x2) / 2;
-    const b = (x3 - x1) / 2;
-    if (a) T0 = T0 - b / (2 * a);
+    // Parabolic quadratic interpolation for sub-bin precision
+    const y0 = freqData[bestBin - 1] || 0;
+    const y1 = freqData[bestBin];
+    const y2 = freqData[bestBin + 1] || 0;
+    let delta = 0;
+    const denom = y0 - 2 * y1 + y2;
+    if (denom !== 0) {
+      delta = 0.5 * (y0 - y2) / denom;
+    }
 
-    return sampleRate / T0;
+    const calculatedPitch = Math.round((bestBin + delta) * binWidth);
+    return {
+      pitch: Math.max(35, Math.min(2500, calculatedPitch)),
+      energy: Math.min(1, rms * 4)
+    };
   }
 }
 

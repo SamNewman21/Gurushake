@@ -401,6 +401,54 @@ body {
   box-shadow: 0 0 8px #ff7700;
 }
 
+/* YouTube & Tab Audio Stream Section */
+.tab-stream-card {
+  background: rgba(255, 0, 85, 0.04);
+  border: 1px solid rgba(255, 0, 85, 0.2);
+  border-radius: 16px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: all 0.2s ease;
+}
+
+.tab-stream-card.active {
+  background: rgba(255, 0, 85, 0.08);
+  border-color: rgba(255, 0, 85, 0.45);
+  box-shadow: 0 0 20px rgba(255, 0, 85, 0.2);
+}
+
+.tab-stream-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.6rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 0, 85, 0.35);
+  background: rgba(255, 0, 85, 0.12);
+  color: #ff3366;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.tab-stream-btn:hover {
+  background: rgba(255, 0, 85, 0.22);
+  box-shadow: 0 0 15px rgba(255, 0, 85, 0.35);
+  color: #ff6688;
+}
+
+.tab-stream-btn.active {
+  background: #ff0055;
+  color: #ffffff;
+  border-color: #ff0055;
+  box-shadow: 0 0 20px rgba(255, 0, 85, 0.5);
+}
+
 .mic-toggle-btn {
   display: flex;
   align-items: center;

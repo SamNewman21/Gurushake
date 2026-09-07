@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Tv, Cast } from 'lucide-react'
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { audioEngine } from './lib/AudioEngine'
 import { videoRecorder, VideoRecorder } from './lib/VideoRecorder'
@@ -90,6 +90,11 @@ function App() {
   // Live Microphone state
   const [isMicEnabled, setIsMicEnabled] = useState(false)
   const [detectedMicFreq, setDetectedMicFreq] = useState<number>(0)
+
+  // YouTube / Browser Tab Streaming state
+  const [isTabStreaming, setIsTabStreaming] = useState<boolean>(false)
+  const [detectedTabFreq, setDetectedTabFreq] = useState<number>(0)
+  const [tabStreamTitle, setTabStreamTitle] = useState<string>('')
 
   // Media File Visualizer state
   const [mediaFileName, setMediaFileName] = useState<string>('')
@@ -211,6 +216,31 @@ function App() {
     }
   }
 
+  // Audio Track / Mic Accurate Resonant Mode Calculation
+  const handleAudioTrackPitch = (pitchHz: number) => {
+    if (pitchHz <= 0) return
+
+    // Find clean Chladni modes (N, M) and dynamically set baseFrequency
+    // so resonantFrequency = Math.floor(baseFrequency * sqrt(N^2 + M^2)) precisely matches pitchHz!
+    const targetScale = pitchHz / 100
+    const ratio = 1.4
+
+    const nRaw = targetScale / Math.sqrt(1 + ratio * ratio)
+    const mRaw = nRaw * ratio
+
+    const roundStep = (val: number) => Math.round(val * 4) / 4
+
+    const newN = Math.max(1.5, Math.min(16, roundStep(nRaw)))
+    const newM = Math.max(1.5, Math.min(16, roundStep(mRaw)))
+
+    const modeMagnitude = Math.sqrt(newN * newN + newM * newM)
+    const exactBase = Math.round(pitchHz / modeMagnitude)
+
+    setN(newN)
+    setM(newM)
+    setBaseFrequency(Math.max(1, exactBase))
+  }
+
   // Handle slider base frequency change
   const handleBaseFreqSliderChange = (newBase: number) => {
     setFreqInputStr('')
@@ -232,13 +262,61 @@ function App() {
       const ok = await audioEngine.startMic((pitchHz) => {
         setDetectedMicFreq(pitchHz)
         if (pitchHz > 0) {
-          handleSetResonantFrequencyInput(pitchHz.toString())
+          handleAudioTrackPitch(pitchHz)
         }
       })
       if (ok) {
         setIsMicEnabled(true)
       } else {
         alert('Could not access microphone. Please allow microphone permissions in your browser.')
+      }
+    }
+  }
+
+  // YouTube / Browser Tab Stream toggle handler
+  const handleToggleTabStream = async () => {
+    if (isTabStreaming) {
+      audioEngine.stopTabAudio()
+      setIsTabStreaming(false)
+      setDetectedTabFreq(0)
+      setTabStreamTitle('')
+      if (stageVideoRef.current) {
+        stageVideoRef.current.srcObject = null
+      }
+    } else {
+      if (isMediaPlaying) {
+        audioEngine.pauseMedia()
+        setIsMediaPlaying(false)
+      }
+      if (isMicEnabled) {
+        audioEngine.stopMic()
+        setIsMicEnabled(false)
+        setDetectedMicFreq(0)
+      }
+
+      const res = await audioEngine.startTabAudio(
+        (pitchHz) => {
+          setDetectedTabFreq(pitchHz)
+          if (pitchHz > 0) {
+            handleAudioTrackPitch(pitchHz)
+          }
+        },
+        () => {
+          setIsTabStreaming(false)
+          setDetectedTabFreq(0)
+          setTabStreamTitle('')
+          if (stageVideoRef.current) {
+            stageVideoRef.current.srcObject = null
+          }
+        },
+        stageVideoRef.current
+      )
+
+      if (res.success) {
+        setIsTabStreaming(true)
+        setTabStreamTitle(res.title || 'Live YouTube / Tab Stream')
+      } else if (!res.hasAudio) {
+        alert('No audio detected! When the browser asks which tab to share, ensure the "Share audio" / "Share tab audio" option is checked at the bottom.')
       }
     }
   }
@@ -261,7 +339,7 @@ function App() {
       (pitchHz) => {
         setDetectedMediaFreq(pitchHz)
         if (pitchHz > 0) {
-          handleSetResonantFrequencyInput(pitchHz.toString())
+          handleAudioTrackPitch(pitchHz)
         }
       },
       (time, dur) => {
@@ -338,12 +416,22 @@ function App() {
       videoRecorder.stopRecording()
       setIsRecording(false)
     }
+    if (isTabStreaming) {
+      audioEngine.stopTabAudio()
+      setIsTabStreaming(false)
+      setDetectedTabFreq(0)
+      setTabStreamTitle('')
+      if (stageVideoRef.current) {
+        stageVideoRef.current.srcObject = null
+      }
+    }
     audioEngine.stopMedia()
     setIsMediaActive(false)
     setIsMediaPlaying(false)
     setIsVideoFile(false)
     setVideoSrc('')
     setMediaFileName('')
+    setDetectedMediaFreq(0)
   }
 
   // Video Recording & Export Handler
@@ -628,6 +716,44 @@ function App() {
             )}
           </section>
 
+          {/* YouTube & Browser Tab Stream Input */}
+          <section className={`tab-stream-card ${isTabStreaming ? 'active' : ''}`}>
+            <div className="control-header">
+              <div className="group-title" style={{ margin: 0, color: isTabStreaming ? '#ff0055' : undefined }}>
+                <Tv size={14} className={isTabStreaming ? 'animate-pulse' : ''} />
+                <span>YouTube / Tab Stream</span>
+              </div>
+              {isTabStreaming && (
+                <span className="toggle-badge active" style={{ background: '#ff0055', borderColor: '#ff0055', color: '#ffffff' }}>
+                  STREAMING
+                </span>
+              )}
+            </div>
+
+            <button 
+              onClick={handleToggleTabStream}
+              className={`tab-stream-btn ${isTabStreaming ? 'active' : ''}`}
+              title="Stream live audio and video from any open YouTube or browser tab"
+            >
+              <Cast size={16} />
+              <span>{isTabStreaming ? 'STOP TAB STREAMING' : 'STREAM YOUTUBE / TAB AUDIO'}</span>
+            </button>
+
+            {isTabStreaming && (
+              <div className="mic-freq-display" style={{ borderColor: 'rgba(255, 0, 85, 0.3)' }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span className="control-label" style={{ fontSize: '0.6rem' }}>Streaming Tone</span>
+                  <span className="mic-freq-val" style={{ color: '#ff3366' }}>
+                    {detectedTabFreq > 0 ? `${detectedTabFreq} Hz` : 'Listening...'}
+                  </span>
+                </div>
+                <span className="mic-note-badge" style={{ background: '#ff0055' }}>
+                  {getNoteName(detectedTabFreq)}
+                </span>
+              </div>
+            )}
+          </section>
+
           {/* Master Tuning */}
           <section className="control-group">
             <div className="group-title">
@@ -701,17 +827,25 @@ function App() {
       </aside>
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
-      <section className={`center-stage custom-scrollbar ${isVideoFile && videoSrc ? 'with-video' : ''}`}>
-        {/* Synchronized Video Player Above Plate */}
-        {isVideoFile && videoSrc && (
+      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || isTabStreaming) ? 'with-video' : ''}`}>
+        {/* Synchronized Video Player Above Plate (File or Live YouTube Tab) */}
+        {((isVideoFile && videoSrc) || isTabStreaming) && (
           <div className="stage-video-card">
             <div className="stage-video-header">
               <div className="stage-video-title">
-                <Video size={15} style={{ color: '#a855f7' }} />
-                <span>{mediaFileName}</span>
+                <Video size={15} style={{ color: isTabStreaming ? '#ff0055' : '#a855f7' }} />
+                <span>{isTabStreaming ? tabStreamTitle : mediaFileName}</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span className="stage-video-badge">SYNCED TO CYMATICS</span>
+                <span 
+                  className="stage-video-badge" 
+                  style={{ 
+                    borderColor: isTabStreaming ? '#ff0055' : undefined, 
+                    color: isTabStreaming ? '#ff0055' : undefined 
+                  }}
+                >
+                  {isTabStreaming ? 'LIVE YOUTUBE STREAM' : 'SYNCED TO CYMATICS'}
+                </span>
                 <button 
                   onClick={handleCloseMedia}
                   className="delete-preset-btn"
@@ -724,9 +858,11 @@ function App() {
 
             <video
               ref={stageVideoRef}
-              src={videoSrc}
+              src={videoSrc || undefined}
               className="stage-video-elem"
               playsInline
+              autoPlay={isTabStreaming}
+              muted={isTabStreaming}
               onClick={toggleMediaPlay}
             />
           </div>
