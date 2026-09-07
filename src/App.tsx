@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, ZoomIn, ZoomOut, Scaling } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -934,33 +934,6 @@ function App() {
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
       <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''}`}>
-        {/* Floating Stage Zoom / Size Toolbar */}
-        <div className="stage-zoom-controls">
-          <button 
-            className="zoom-btn" 
-            title="Make board smaller"
-            disabled={plateScale <= 0.5}
-            onClick={() => setPlateScale(prev => Math.max(0.5, Math.round((prev - 0.1) * 10) / 10))}
-          >
-            <ZoomOut size={14} />
-          </button>
-          <button 
-            className="zoom-reset-btn" 
-            title="Reset board size to 100%"
-            onClick={() => setPlateScale(1.0)}
-          >
-            {Math.round(plateScale * 100)}%
-          </button>
-          <button 
-            className="zoom-btn" 
-            title="Make board larger"
-            disabled={plateScale >= 1.5}
-            onClick={() => setPlateScale(prev => Math.min(1.5, Math.round((prev + 0.1) * 10) / 10))}
-          >
-            <ZoomIn size={14} />
-          </button>
-        </div>
-
         {/* Synchronized Video Player Above Plate (File or YouTube URL) */}
         {((isVideoFile && videoSrc) || youtubeVideoId) && (
           <div className="stage-video-card">
