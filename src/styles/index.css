@@ -97,35 +97,45 @@ body {
 }
 
 .center-stage.with-video .plate-wrapper {
-  width: min(calc(100% * var(--plate-scale, 1)), calc((100vh - 20rem) * var(--plate-scale, 1)));
-  height: min(calc(100% * var(--plate-scale, 1)), calc((100vh - 20rem) * var(--plate-scale, 1)));
-  max-width: calc(440px * var(--plate-scale, 1));
-  max-height: calc(440px * var(--plate-scale, 1));
+  --max-stage-fit: min(calc(100% - 1.5rem), calc(100vh - 21rem));
+  --base-size: min(390px, calc(var(--max-stage-fit) * 0.85));
+  --scaled-size: calc(var(--base-size) * var(--plate-scale, 1));
+  --actual-size: min(var(--scaled-size), var(--max-stage-fit));
+
+  width: var(--actual-size);
+  height: var(--actual-size);
+  max-width: var(--max-stage-fit);
+  max-height: var(--max-stage-fit);
   margin: 0 auto;
   flex-shrink: 0;
 }
 
 .plate-wrapper {
-  width: min(calc(100% * var(--plate-scale, 1)), calc((100vh - 3.5rem) * var(--plate-scale, 1)));
-  height: min(calc(100% * var(--plate-scale, 1)), calc((100vh - 3.5rem) * var(--plate-scale, 1)));
-  max-width: calc(620px * var(--plate-scale, 1));
-  max-height: calc(620px * var(--plate-scale, 1));
+  /* Dynamic stage sizing that guarantees 100% viewport centering and NEVER overflows */
+  --max-stage-fit: min(calc(100% - 1.5rem), calc(100vh - 3.5rem));
+  --base-size: min(540px, calc(var(--max-stage-fit) * 0.8));
+  --scaled-size: calc(var(--base-size) * var(--plate-scale, 1));
+  --actual-size: min(var(--scaled-size), var(--max-stage-fit));
+
+  width: var(--actual-size);
+  height: var(--actual-size);
+  max-width: var(--max-stage-fit);
+  max-height: var(--max-stage-fit);
   aspect-ratio: 1 / 1;
   position: relative;
   margin: auto;
   border-radius: 24px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 
     0 25px 50px -12px rgba(0, 0, 0, 0.9),
-    0 0 40px rgba(255, 255, 255, 0.03);
-  background: rgba(10, 10, 10, 0.6);
-  backdrop-filter: blur(10px);
+    0 0 40px rgba(0, 243, 255, 0.05);
+  background: #09090d;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1), height 0.22s cubic-bezier(0.16, 1, 0.3, 1), max-width 0.22s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: width 0.22s cubic-bezier(0.16, 1, 0.3, 1), height 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Floating Stage Zoom Toolbar */
@@ -234,13 +244,14 @@ body {
   justify-content: center;
   position: relative;
   overflow: hidden;
+  border-radius: inherit;
 }
 
 .plate-canvas-container canvas {
   width: 100% !important;
   height: 100% !important;
   display: block;
-  object-fit: contain;
+  border-radius: inherit;
 }
 
 /* Stage Video Player Above Plate */
