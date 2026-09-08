@@ -1306,7 +1306,7 @@ function App() {
           style={{ '--plate-scale': plateScale } as React.CSSProperties}
         >
           <CymaticsPlate 
-            key={`full-plate-${recordQuality}`}
+            key="full-plate-v4"
             n={n} 
             m={m} 
             frequency={resonantFrequency} 
@@ -1317,7 +1317,6 @@ function App() {
             isPulsing={isPulsing}
             pulseTempoBpm={pulseTempoBpm}
             manualPulseTrigger={manualPulseTrigger}
-            recordingQuality={recordQuality}
             onCanvasReady={(canvas) => {
               cymaticsCanvasRef.current = canvas
             }}
