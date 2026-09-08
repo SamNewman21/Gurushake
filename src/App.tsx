@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -124,6 +124,27 @@ function App() {
     const saved = localStorage.getItem('gurushake_rec_overlay')
     return saved !== null ? saved === 'true' : true
   })
+
+  // Recording Volume state (0.0 to 1.5, default 1.0 = 100%)
+  const [recordingVolume, setRecordingVolume] = useState<number>(() => {
+    const saved = localStorage.getItem('gurushake_rec_volume')
+    return saved !== null ? parseFloat(saved) : 1.0
+  })
+
+  // Sync recording volume with AudioEngine
+  useEffect(() => {
+    audioEngine.setRecordingVolume(recordingVolume)
+  }, [recordingVolume])
+
+  const handleRecordingVolumeChange = (val: number) => {
+    const clamped = Math.max(0, Math.min(1.5, Math.round(val * 100) / 100))
+    setRecordingVolume(clamped)
+    try {
+      localStorage.setItem('gurushake_rec_volume', clamped.toString())
+    } catch (e) {
+      console.error(e)
+    }
+  }
 
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
@@ -723,6 +744,43 @@ function App() {
                   </div>
                 )}
 
+                {/* Recording Volume Control */}
+                <div className="rec-volume-box">
+                  <div className="control-header" style={{ marginBottom: '0.2rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      {recordingVolume === 0 ? (
+                        <VolumeX size={12} style={{ color: '#ef4444' }} />
+                      ) : (
+                        <Volume2 size={12} style={{ color: '#00f3ff' }} />
+                      )}
+                      <span className="control-label" style={{ fontSize: '0.62rem' }}>Recording Volume</span>
+                    </div>
+                    <span className="control-val" style={{ fontSize: '0.62rem', color: recordingVolume === 0 ? '#ef4444' : '#00f3ff' }}>
+                      {recordingVolume === 0 ? 'MUTED' : `${Math.round(recordingVolume * 100)}%`}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <input
+                      type="range"
+                      min="0"
+                      max="1.5"
+                      step="0.05"
+                      value={recordingVolume}
+                      onChange={(e) => handleRecordingVolumeChange(parseFloat(e.target.value))}
+                      className="rec-vol-slider"
+                      title="Adjust the audio volume of the exported video file (0% to 150%)"
+                    />
+                    <button
+                      type="button"
+                      className="rec-vol-quick-btn"
+                      onClick={() => handleRecordingVolumeChange(recordingVolume === 0 ? 1.0 : 0)}
+                      title={recordingVolume === 0 ? 'Restore 100% volume' : 'Mute recording'}
+                    >
+                      {recordingVolume === 0 ? 'UNMUTE' : 'MUTE'}
+                    </button>
+                  </div>
+                </div>
+
                 {/* Download / Export Video Button */}
                 <button
                   onClick={toggleRecording}
@@ -953,6 +1011,53 @@ function App() {
                 />
                 <span>Include Frequency Overlay</span>
               </label>
+            </div>
+
+            {/* Recording Audio Volume */}
+            <div className="record-setting-row">
+              <div className="control-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  {recordingVolume === 0 ? (
+                    <VolumeX size={12} style={{ color: '#ef4444' }} />
+                  ) : (
+                    <Volume2 size={12} style={{ color: '#00f3ff' }} />
+                  )}
+                  <span className="control-label" style={{ fontSize: '0.65rem' }}>Recording Audio Volume</span>
+                </div>
+                <span className="control-val" style={{ fontSize: '0.65rem', color: recordingVolume === 0 ? '#ef4444' : '#00f3ff' }}>
+                  {recordingVolume === 0 ? 'Muted (0%)' : `${Math.round(recordingVolume * 100)}%`}
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <input
+                  type="range"
+                  min="0"
+                  max="1.5"
+                  step="0.05"
+                  value={recordingVolume}
+                  onChange={(e) => handleRecordingVolumeChange(parseFloat(e.target.value))}
+                  className="rec-vol-slider"
+                  title="Adjust the audio volume of the exported video file (0% to 150%)"
+                />
+              </div>
+              <div className="quality-pill-group" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+                {[
+                  { label: 'Mute', val: 0 },
+                  { label: '50%', val: 0.5 },
+                  { label: '100%', val: 1.0 },
+                  { label: '150%', val: 1.5 },
+                ].map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    className={`quality-pill ${Math.abs(recordingVolume - item.val) < 0.01 ? 'active' : ''}`}
+                    onClick={() => handleRecordingVolumeChange(item.val)}
+                    disabled={isRecording}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Main Record Action Button */}

@@ -9,7 +9,10 @@ export class AudioEngine {
   private oscillator: OscillatorNode | null = null;
   private gainNode: GainNode | null = null;
   private mediaGainNode: GainNode | null = null;
+  private recordingGainNode: GainNode | null = null;
+  private recordingCompressor: DynamicsCompressorNode | null = null;
   private currentVolume: number = 0.15;
+  private recordingVolume: number = 1.0;
   private baseFrequency: number = 100;
   private streamDestination: MediaStreamAudioDestinationNode | null = null;
 
@@ -42,17 +45,28 @@ export class AudioEngine {
       this.ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
       this.gainNode = this.ctx.createGain();
       this.mediaGainNode = this.ctx.createGain();
+      this.recordingGainNode = this.ctx.createGain();
+      this.recordingCompressor = this.ctx.createDynamicsCompressor();
       this.streamDestination = this.ctx.createMediaStreamDestination();
       
-      // Synth gain connections
+      // Synth speaker connection (controlled by master volume)
       this.gainNode.connect(this.ctx.destination);
-      this.gainNode.connect(this.streamDestination);
       this.gainNode.gain.value = this.currentVolume;
 
-      // Media (MP3 / Video / Tab) gain connections: ensures sound doesn't blast or distort
+      // Media (MP3 / Video / Tab) speaker connection (controlled by master volume)
       this.mediaGainNode.connect(this.ctx.destination);
-      this.mediaGainNode.connect(this.streamDestination);
       this.mediaGainNode.gain.value = this.currentVolume;
+
+      // Dedicated Recording Bus: recordingGainNode -> limiter compressor -> streamDestination
+      this.recordingGainNode.gain.value = this.recordingVolume;
+      this.recordingCompressor.threshold.value = -0.5;
+      this.recordingCompressor.knee.value = 4;
+      this.recordingCompressor.ratio.value = 16;
+      this.recordingCompressor.attack.value = 0.003;
+      this.recordingCompressor.release.value = 0.15;
+
+      this.recordingGainNode.connect(this.recordingCompressor);
+      this.recordingCompressor.connect(this.streamDestination);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume();
@@ -78,6 +92,9 @@ export class AudioEngine {
     this.oscillator.frequency.setValueAtTime(frequency, this.ctx.currentTime);
 
     this.oscillator.connect(this.gainNode!);
+    if (this.recordingGainNode) {
+      this.oscillator.connect(this.recordingGainNode);
+    }
     this.oscillator.start();
   }
 
@@ -109,6 +126,17 @@ export class AudioEngine {
         this.mediaGainNode.gain.setTargetAtTime(this.currentVolume, this.ctx.currentTime, 0.05);
       }
     }
+  }
+
+  public setRecordingVolume(val: number) {
+    this.recordingVolume = Math.max(0, Math.min(2.0, val));
+    if (this.ctx && this.recordingGainNode) {
+      this.recordingGainNode.gain.setTargetAtTime(this.recordingVolume, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  public getRecordingVolume(): number {
+    return this.recordingVolume;
   }
 
   public getAudioDestinationStream(): MediaStream | null {
@@ -260,6 +288,9 @@ export class AudioEngine {
       } else {
         this.tabAnalyserNode.connect(this.ctx.destination);
       }
+      if (this.recordingGainNode) {
+        this.tabAnalyserNode.connect(this.recordingGainNode);
+      }
 
       // If user selected a tab with video and provided videoDomTarget, attach live stream to video player above plate!
       const videoTracks = stream.getVideoTracks();
@@ -396,6 +427,9 @@ export class AudioEngine {
       } else {
         this.mediaAnalyserNode.connect(this.ctx.destination);
       }
+      if (this.recordingGainNode) {
+        this.mediaAnalyserNode.connect(this.recordingGainNode);
+      }
 
       elem.ontimeupdate = () => {
         onTimeUpdate(elem.currentTime, elem.duration || 0);
@@ -498,6 +532,9 @@ export class AudioEngine {
         this.mediaAnalyserNode.connect(this.mediaGainNode);
       } else {
         this.mediaAnalyserNode.connect(this.ctx.destination);
+      }
+      if (this.recordingGainNode) {
+        this.mediaAnalyserNode.connect(this.recordingGainNode);
       }
 
       elem.ontimeupdate = () => {
