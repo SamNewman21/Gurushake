@@ -1,11 +1,12 @@
 /**
  * VideoRecorder handles recording the WebGL Cymatics canvas
- * into a high-definition video stream with synchronized audio,
- * and exports it via MediaRecorder.
+ * into a studio-grade, high-definition video stream with synchronized audio,
+ * and exports it via MediaRecorder without duration limits.
  */
 
 export type VideoQuality = '720p' | '1080p' | '4k'
 export type AspectRatio = '1:1' | '16:9' | '9:16'
+export type VideoFormat = 'webm' | 'mp4'
 
 export interface RecorderOptions {
   cymaticsCanvas: HTMLCanvasElement
@@ -14,6 +15,7 @@ export interface RecorderOptions {
   noteName?: string
   quality?: VideoQuality
   aspectRatio?: AspectRatio
+  format?: VideoFormat
   showOverlay?: boolean
   videoElement?: HTMLVideoElement | null
   onProgress?: (seconds: number) => void
@@ -26,6 +28,7 @@ export class VideoRecorder {
   private offscreenCanvas: HTMLCanvasElement | null = null
   private ctx: CanvasRenderingContext2D | null = null
   private animFrameId: number | null = null
+  private keepAliveInterval: number | null = null
   private startTime: number = 0
   private timerInterval: number | null = null
   private isRecording: boolean = false
@@ -41,18 +44,19 @@ export class VideoRecorder {
         noteName,
         quality = '1080p',
         aspectRatio = '1:1',
+        format = 'webm',
         showOverlay = true,
         onProgress,
         onComplete
       } = options
 
-      // Width and Height based on quality and aspect ratio
-      let width = 1080
-      let height = 1080
-      let bitrate = 14000000 // 14 Mbps for crisp 1080p HD
+      // Width, Height, and Bitrate configured for maximum fidelity
+      let width = 1440
+      let height = 1440
+      let bitrate = 24000000 // 24 Mbps Full HD
 
       if (quality === '720p') {
-        bitrate = 6000000 // 6 Mbps
+        bitrate = 12000000 // 12 Mbps
         if (aspectRatio === '1:1') {
           width = 720
           height = 720
@@ -64,10 +68,10 @@ export class VideoRecorder {
           height = 1280
         }
       } else if (quality === '1080p') {
-        bitrate = 14000000 // 14 Mbps Full HD
+        bitrate = 24000000 // 24 Mbps
         if (aspectRatio === '1:1') {
-          width = 1080
-          height = 1080
+          width = 1440
+          height = 1440
         } else if (aspectRatio === '16:9') {
           width = 1920
           height = 1080
@@ -76,7 +80,7 @@ export class VideoRecorder {
           height = 1920
         }
       } else if (quality === '4k') {
-        bitrate = 28000000 // 28 Mbps 4K Ultra HD
+        bitrate = 45000000 // 45 Mbps Ultra-HD Master Quality
         if (aspectRatio === '1:1') {
           width = 2160
           height = 2160
@@ -93,8 +97,12 @@ export class VideoRecorder {
       this.offscreenCanvas.width = width
       this.offscreenCanvas.height = height
 
-      this.ctx = this.offscreenCanvas.getContext('2d', { alpha: false })
+      this.ctx = this.offscreenCanvas.getContext('2d', { alpha: false, desynchronized: true })
       if (!this.ctx) return false
+
+      // Enable high quality bicubic smoothing
+      this.ctx.imageSmoothingEnabled = true
+      this.ctx.imageSmoothingQuality = 'high'
 
       this.chunks = []
       this.isRecording = true
@@ -167,6 +175,13 @@ export class VideoRecorder {
 
       drawFrame()
 
+      // Backup keepalive pump: guarantees continuous frames even if tab is in background / throttled
+      this.keepAliveInterval = window.setInterval(() => {
+        if (this.isRecording && this.ctx && this.offscreenCanvas) {
+          drawFrame()
+        }
+      }, 1000 / 30) // 30Hz heartbeat
+
       // Capture 60 FPS video stream from offscreen canvas
       const canvasStream = this.offscreenCanvas.captureStream(60)
       const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()]
@@ -178,14 +193,26 @@ export class VideoRecorder {
 
       const combinedStream = new MediaStream(tracks)
 
-      // Find supported mime type
-      const mimeTypes = [
-        'video/mp4;codecs=avc1,mp4a.40.2',
-        'video/mp4',
-        'video/webm;codecs=vp9,opus',
-        'video/webm;codecs=vp8,opus',
-        'video/webm',
-      ]
+      // Codec prioritization:
+      // In Chrome, WebM (VP9) handles hours of uninterrupted, artifact-free 4K recording.
+      // (Chromium's MP4 muxer has a known issue where it stops after ~50 seconds due to moof table limits).
+      // In Safari, MP4 is supported natively by AVFoundation.
+      const mimeTypes = format === 'mp4'
+        ? [
+            'video/mp4;codecs=avc1.640028,mp4a.40.2',
+            'video/mp4',
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm',
+          ]
+        : [
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm',
+            'video/mp4;codecs=avc1,mp4a.40.2',
+            'video/mp4',
+          ]
+
       const selectedMime = mimeTypes.find((type) => MediaRecorder.isTypeSupported(type)) || ''
 
       this.mediaRecorder = selectedMime
@@ -196,6 +223,10 @@ export class VideoRecorder {
         if (event.data && event.data.size > 0) {
           this.chunks.push(event.data)
         }
+      }
+
+      this.mediaRecorder.onerror = (event: any) => {
+        console.error('MediaRecorder error event:', event.error || event)
       }
 
       this.mediaRecorder.onstop = () => {
@@ -209,7 +240,8 @@ export class VideoRecorder {
         this.cleanup()
       }
 
-      this.mediaRecorder.start(250) // Chunk every 250ms
+      // 1000ms chunk interval: prevents buffer fragmentation and container overflow
+      this.mediaRecorder.start(1000)
 
       // Progress timer
       this.timerInterval = window.setInterval(() => {
@@ -229,7 +261,12 @@ export class VideoRecorder {
 
   public stopRecording() {
     if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
-      this.mediaRecorder.stop()
+      try {
+        this.mediaRecorder.stop()
+      } catch (err) {
+        console.warn('Error stopping MediaRecorder:', err)
+        this.cleanup()
+      }
     } else {
       this.cleanup()
     }
@@ -245,6 +282,11 @@ export class VideoRecorder {
     if (this.timerInterval !== null) {
       clearInterval(this.timerInterval)
       this.timerInterval = null
+    }
+
+    if (this.keepAliveInterval !== null) {
+      clearInterval(this.keepAliveInterval)
+      this.keepAliveInterval = null
     }
 
     if (this.animFrameId !== null) {

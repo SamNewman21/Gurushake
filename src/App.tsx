@@ -4,7 +4,7 @@ import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette
 
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { audioEngine } from './lib/AudioEngine'
-import { videoRecorder, VideoRecorder, type VideoQuality, type AspectRatio } from './lib/VideoRecorder'
+import { videoRecorder, VideoRecorder, type VideoQuality, type AspectRatio, type VideoFormat } from './lib/VideoRecorder'
 
 export interface SavedPreset {
   id: string
@@ -123,6 +123,9 @@ function App() {
   const [recordOverlay, setRecordOverlay] = useState<boolean>(() => {
     const saved = localStorage.getItem('gurushake_rec_overlay')
     return saved !== null ? saved === 'true' : true
+  })
+  const [recordFormat, setRecordFormat] = useState<VideoFormat>(() => {
+    return (localStorage.getItem('gurushake_rec_format') as VideoFormat) || 'webm'
   })
 
   // Recording Volume state (0.0 to 1.5, default 1.0 = 100%)
@@ -537,6 +540,7 @@ function App() {
         noteName: getNoteName(resonantFrequency),
         quality: recordQuality,
         aspectRatio: recordAspect,
+        format: recordFormat,
         showOverlay: recordOverlay,
         onProgress: (sec) => {
           setRecordingSeconds(sec)
@@ -997,6 +1001,42 @@ function App() {
               </div>
             </div>
 
+            {/* Container Format Selector */}
+            <div className="record-setting-row">
+              <div className="control-header">
+                <span className="control-label" style={{ fontSize: '0.65rem' }}>Video Format</span>
+                <span className="control-val" style={{ fontSize: '0.65rem', color: '#00f3ff' }}>
+                  {recordFormat === 'webm' ? 'WebM (VP9 Master)' : 'MP4 (H.264)'}
+                </span>
+              </div>
+              <div className="quality-pill-group" style={{ gridTemplateColumns: '1.4fr 1fr' }}>
+                <button
+                  type="button"
+                  className={`quality-pill ${recordFormat === 'webm' ? 'active' : ''}`}
+                  onClick={() => {
+                    setRecordFormat('webm')
+                    localStorage.setItem('gurushake_rec_format', 'webm')
+                  }}
+                  disabled={isRecording}
+                  title="WebM with VP9: Best quality, high bitrate, and unlimited uninterrupted recording length"
+                >
+                  WebM (VP9 - Studio)
+                </button>
+                <button
+                  type="button"
+                  className={`quality-pill ${recordFormat === 'mp4' ? 'active' : ''}`}
+                  onClick={() => {
+                    setRecordFormat('mp4')
+                    localStorage.setItem('gurushake_rec_format', 'mp4')
+                  }}
+                  disabled={isRecording}
+                  title="Standard MP4 with H.264"
+                >
+                  MP4 (H.264)
+                </button>
+              </div>
+            </div>
+
             {/* Watermark / Frequency Overlay Toggle */}
             <div className="record-setting-row">
               <label className="record-checkbox-label" style={{ cursor: isRecording ? 'not-allowed' : 'pointer' }}>
@@ -1266,7 +1306,7 @@ function App() {
           style={{ '--plate-scale': plateScale } as React.CSSProperties}
         >
           <CymaticsPlate 
-            key="full-plate-v4"
+            key={`full-plate-${recordQuality}`}
             n={n} 
             m={m} 
             frequency={resonantFrequency} 
@@ -1277,6 +1317,7 @@ function App() {
             isPulsing={isPulsing}
             pulseTempoBpm={pulseTempoBpm}
             manualPulseTrigger={manualPulseTrigger}
+            recordingQuality={recordQuality}
             onCanvasReady={(canvas) => {
               cymaticsCanvasRef.current = canvas
             }}

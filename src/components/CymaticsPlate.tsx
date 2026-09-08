@@ -13,6 +13,7 @@ interface Props {
   isPulsing?: boolean
   pulseTempoBpm?: number
   manualPulseTrigger?: number
+  recordingQuality?: '720p' | '1080p' | '4k'
   onCanvasReady?: (canvas: HTMLCanvasElement) => void
 }
 
@@ -27,6 +28,7 @@ export const CymaticsPlate = ({
   isPulsing = false,
   pulseTempoBpm = 60,
   manualPulseTrigger = 0,
+  recordingQuality = '1080p',
   onCanvasReady
 }: Props) => {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -118,7 +120,12 @@ export const CymaticsPlate = ({
     camera.position.z = 10
     
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true })
-    renderer.setPixelRatio(Math.max(window.devicePixelRatio || 1, 2))
+    const targetPixelRatio = recordingQuality === '4k' 
+      ? Math.max(window.devicePixelRatio || 1, 3.5)
+      : recordingQuality === '1080p'
+      ? Math.max(window.devicePixelRatio || 1, 2.5)
+      : Math.max(window.devicePixelRatio || 1, 2.0)
+    renderer.setPixelRatio(targetPixelRatio)
     renderer.setClearColor(0x09090d, 1)
     renderer.setSize(width, height, false)
     renderer.domElement.style.display = 'block'
@@ -133,7 +140,7 @@ export const CymaticsPlate = ({
     container.appendChild(renderer.domElement)
     onCanvasReady?.(renderer.domElement)
 
-// Creates a smooth, anti-aliased circular particle alpha map with soft radial falloff
+// Creates a smooth, anti-aliased circular particle alpha map with soft radial falloff and radiant core
 function createSoftParticleTexture(): THREE.Texture {
   const size = 64
   const canvas = document.createElement('canvas')
@@ -142,9 +149,10 @@ function createSoftParticleTexture(): THREE.Texture {
   const ctx = canvas.getContext('2d')!
   const center = size / 2
   const gradient = ctx.createRadialGradient(center, center, 0, center, center, center)
-  gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
-  gradient.addColorStop(0.35, 'rgba(255, 255, 255, 0.85)')
-  gradient.addColorStop(0.7, 'rgba(255, 255, 255, 0.25)')
+  gradient.addColorStop(0, 'rgba(255, 255, 255, 1.0)')
+  gradient.addColorStop(0.3, 'rgba(255, 255, 255, 0.95)')
+  gradient.addColorStop(0.65, 'rgba(255, 255, 255, 0.60)')
+  gradient.addColorStop(0.88, 'rgba(255, 255, 255, 0.18)')
   gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
   ctx.fillStyle = gradient
   ctx.beginPath()
@@ -169,13 +177,14 @@ function createSoftParticleTexture(): THREE.Texture {
     geometryRef.current = geometry
     
     const softParticleTexture = createSoftParticleTexture()
+    const particleSize = recordingQuality === '4k' ? 4.2 : recordingQuality === '1080p' ? 3.4 : 2.8
     const pointsMaterial = new THREE.PointsMaterial({ 
       color: new THREE.Color(particleColor), 
-      size: 2.2, 
+      size: particleSize, 
       sizeAttenuation: false, 
       map: softParticleTexture,
       transparent: true, 
-      opacity: frequency === 0 ? 0 : 0.82,
+      opacity: frequency === 0 ? 0 : 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     })
@@ -326,7 +335,7 @@ function createSoftParticleTexture(): THREE.Texture {
         container.removeChild(renderer.domElement)
       }
     }
-  }, [particleCount, isPlaying])
+  }, [particleCount, isPlaying, recordingQuality])
 
   return <div ref={containerRef} className="plate-canvas-container" />
 }
