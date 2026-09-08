@@ -1,16 +1,23 @@
 /**
- * VideoRecorder handles compositing the video player and WebGL Cymatics canvas
- * into a single unified video stream with synchronized audio, and exports it via MediaRecorder.
+ * VideoRecorder handles recording the WebGL Cymatics canvas
+ * into a high-definition video stream with synchronized audio,
+ * and exports it via MediaRecorder.
  */
 
+export type VideoQuality = '720p' | '1080p' | '4k'
+export type AspectRatio = '1:1' | '16:9' | '9:16'
+
 export interface RecorderOptions {
-  videoElement: HTMLVideoElement | null
   cymaticsCanvas: HTMLCanvasElement
   audioStream: MediaStream | null
   frequency?: number
   noteName?: string
+  quality?: VideoQuality
+  aspectRatio?: AspectRatio
+  showOverlay?: boolean
+  videoElement?: HTMLVideoElement | null
   onProgress?: (seconds: number) => void
-  onComplete?: (blob: Blob) => void
+  onComplete?: (blob: Blob, ext: string) => void
 }
 
 export class VideoRecorder {
@@ -27,11 +34,60 @@ export class VideoRecorder {
     if (this.isRecording) return false
 
     try {
-      const { videoElement, cymaticsCanvas, audioStream, onProgress, onComplete } = options
+      const {
+        cymaticsCanvas,
+        audioStream,
+        frequency,
+        noteName,
+        quality = '1080p',
+        aspectRatio = '1:1',
+        showOverlay = true,
+        onProgress,
+        onComplete
+      } = options
 
-      // Width and Height for composite video (720x1080 stacked layout)
-      const width = 720
-      const height = 1080
+      // Width and Height based on quality and aspect ratio
+      let width = 1080
+      let height = 1080
+      let bitrate = 14000000 // 14 Mbps for crisp 1080p HD
+
+      if (quality === '720p') {
+        bitrate = 6000000 // 6 Mbps
+        if (aspectRatio === '1:1') {
+          width = 720
+          height = 720
+        } else if (aspectRatio === '16:9') {
+          width = 1280
+          height = 720
+        } else if (aspectRatio === '9:16') {
+          width = 720
+          height = 1280
+        }
+      } else if (quality === '1080p') {
+        bitrate = 14000000 // 14 Mbps Full HD
+        if (aspectRatio === '1:1') {
+          width = 1080
+          height = 1080
+        } else if (aspectRatio === '16:9') {
+          width = 1920
+          height = 1080
+        } else if (aspectRatio === '9:16') {
+          width = 1080
+          height = 1920
+        }
+      } else if (quality === '4k') {
+        bitrate = 28000000 // 28 Mbps 4K Ultra HD
+        if (aspectRatio === '1:1') {
+          width = 2160
+          height = 2160
+        } else if (aspectRatio === '16:9') {
+          width = 3840
+          height = 2160
+        } else if (aspectRatio === '9:16') {
+          width = 2160
+          height = 3840
+        }
+      }
 
       this.offscreenCanvas = document.createElement('canvas')
       this.offscreenCanvas.width = width
@@ -44,89 +100,75 @@ export class VideoRecorder {
       this.isRecording = true
       this.startTime = Date.now()
 
-      // Compositing Loop
+      // Compositing Loop: purely the Cymatics board and its visuals
       const drawFrame = () => {
         if (!this.isRecording || !this.ctx || !this.offscreenCanvas) return
 
         const ctx = this.ctx
-        // 1. Dark Background
-        ctx.fillStyle = '#050505'
+
+        // 1. Dark background matching the Cymatics stage surface
+        ctx.fillStyle = '#09090d'
         ctx.fillRect(0, 0, width, height)
 
-        const halfHeight = height / 2
+        // 2. Draw Cymatics Plate (centered / full-bleed depending on aspect ratio)
+        if (cymaticsCanvas && cymaticsCanvas.width > 0 && cymaticsCanvas.height > 0) {
+          const cw = cymaticsCanvas.width
+          const ch = cymaticsCanvas.height
 
-        // 2. Top Half: Draw Video (if available)
-        if (videoElement && videoElement.readyState >= 2) {
-          const vw = videoElement.videoWidth || 640
-          const vh = videoElement.videoHeight || 360
-          const videoAspect = vw / vh
-          const targetAspect = width / halfHeight
-
-          let dw = width
-          let dh = halfHeight
-          let dx = 0
-          let dy = 0
-
-          if (videoAspect > targetAspect) {
-            // Video is wider than target area (letterbox top/bottom)
-            dh = width / videoAspect
-            dy = (halfHeight - dh) / 2
-          } else {
-            // Video is taller than target area (pillarbox sides)
-            dw = halfHeight * videoAspect
-            dx = (width - dw) / 2
+          if (aspectRatio === '1:1') {
+            // Full bleed, edge-to-edge board
+            ctx.drawImage(cymaticsCanvas, 0, 0, cw, ch, 0, 0, width, height)
+          } else if (aspectRatio === '16:9') {
+            // Centered horizontally, full height
+            const boardSize = height
+            const boardX = (width - boardSize) / 2
+            ctx.drawImage(cymaticsCanvas, 0, 0, cw, ch, boardX, 0, boardSize, boardSize)
+          } else if (aspectRatio === '9:16') {
+            // Centered vertically, full width
+            const boardSize = width
+            const boardY = (height - boardSize) / 2
+            ctx.drawImage(cymaticsCanvas, 0, 0, cw, ch, 0, boardY, boardSize, boardSize)
           }
-
-          ctx.drawImage(videoElement, dx, dy, dw, dh)
-        } else {
-          // Placeholder gradient if no video
-          const grad = ctx.createLinearGradient(0, 0, width, halfHeight)
-          grad.addColorStop(0, '#0a0a0a')
-          grad.addColorStop(1, '#151515')
-          ctx.fillStyle = grad
-          ctx.fillRect(0, 0, width, halfHeight)
-
-          ctx.fillStyle = '#666666'
-          ctx.font = 'bold 24px sans-serif'
-          ctx.textAlign = 'center'
-          ctx.fillText('Audio Track Visualizer', width / 2, halfHeight / 2)
         }
 
-        // 3. Middle Accent Divider
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)'
-        ctx.fillRect(0, halfHeight - 1, width, 2)
+        // 3. Optional Frequency & Watermark Badge
+        if (showOverlay) {
+          const scale = height / 1080
+          const badgeW = Math.round(250 * scale)
+          const badgeH = Math.round(36 * scale)
+          const pad = Math.round(24 * scale)
+          const rx = pad
+          const ry = height - badgeH - pad
 
-        // 4. Bottom Half: Draw Cymatics Plate
-        if (cymaticsCanvas) {
-          const cw = cymaticsCanvas.width || 500
-          const ch = cymaticsCanvas.height || 500
-          const size = Math.min(width - 40, halfHeight - 40)
-          const cx = (width - size) / 2
-          const cy = halfHeight + (halfHeight - size) / 2
+          ctx.fillStyle = 'rgba(9, 9, 13, 0.75)'
+          if (ctx.roundRect) {
+            ctx.beginPath()
+            ctx.roundRect(rx, ry, badgeW, badgeH, 6 * scale)
+            ctx.fill()
+          } else {
+            ctx.fillRect(rx, ry, badgeW, badgeH)
+          }
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)'
+          ctx.lineWidth = Math.max(1, Math.round(1 * scale))
+          ctx.strokeRect(rx, ry, badgeW, badgeH)
 
-          ctx.drawImage(cymaticsCanvas, 0, 0, cw, ch, cx, cy, size, size)
+          ctx.fillStyle = '#00f3ff'
+          ctx.font = `600 ${Math.round(13 * scale)}px monospace`
+          ctx.textAlign = 'left'
+          ctx.textBaseline = 'middle'
+          const freq = frequency ? Math.round(frequency) : 0
+          const freqText = freq > 0 ? `${freq} Hz` : 'Cymatics'
+          const noteText = noteName ? `[${noteName}]` : ''
+          ctx.fillText(`GURUSHAKE • ${freqText} ${noteText}`, rx + 12 * scale, ry + badgeH / 2)
         }
-
-        // 5. Overlay Watermark & Frequency Info
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.6)'
-        ctx.fillRect(16, height - 52, 260, 36)
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'
-        ctx.strokeRect(16, height - 52, 260, 36)
-
-        ctx.fillStyle = '#00f3ff'
-        ctx.font = 'bold 15px monospace'
-        ctx.textAlign = 'left'
-        const freqText = options.frequency ? `${options.frequency} Hz` : 'Cymatics Sync'
-        const noteText = options.noteName ? `[${options.noteName}]` : ''
-        ctx.fillText(`GURUSHAKE • ${freqText} ${noteText}`, 26, height - 28)
 
         this.animFrameId = requestAnimationFrame(drawFrame)
       }
 
       drawFrame()
 
-      // Capture 30 FPS video stream from offscreen canvas
-      const canvasStream = this.offscreenCanvas.captureStream(30)
+      // Capture 60 FPS video stream from offscreen canvas
+      const canvasStream = this.offscreenCanvas.captureStream(60)
       const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()]
 
       // Add audio tracks if available
@@ -138,15 +180,16 @@ export class VideoRecorder {
 
       // Find supported mime type
       const mimeTypes = [
+        'video/mp4;codecs=avc1,mp4a.40.2',
+        'video/mp4',
         'video/webm;codecs=vp9,opus',
         'video/webm;codecs=vp8,opus',
         'video/webm',
-        'video/mp4',
       ]
       const selectedMime = mimeTypes.find((type) => MediaRecorder.isTypeSupported(type)) || ''
 
       this.mediaRecorder = selectedMime
-        ? new MediaRecorder(combinedStream, { mimeType: selectedMime, videoBitsPerSecond: 3500000 })
+        ? new MediaRecorder(combinedStream, { mimeType: selectedMime, videoBitsPerSecond: bitrate })
         : new MediaRecorder(combinedStream)
 
       this.mediaRecorder.ondataavailable = (event) => {
@@ -157,9 +200,11 @@ export class VideoRecorder {
 
       this.mediaRecorder.onstop = () => {
         const mime = this.mediaRecorder?.mimeType || 'video/webm'
+        const isMp4 = mime.toLowerCase().includes('mp4')
+        const ext = isMp4 ? 'mp4' : 'webm'
         const blob = new Blob(this.chunks, { type: mime })
         if (onComplete) {
-          onComplete(blob)
+          onComplete(blob, ext)
         }
         this.cleanup()
       }
@@ -214,7 +259,7 @@ export class VideoRecorder {
   /**
    * Helper to trigger a browser file download of the recorded video blob.
    */
-  public static downloadBlob(blob: Blob, filename = 'gurushake-synced-video.webm') {
+  public static downloadBlob(blob: Blob, filename = 'gurushake-cymatics.webm') {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.style.display = 'none'

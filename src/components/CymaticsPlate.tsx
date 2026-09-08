@@ -118,7 +118,7 @@ export const CymaticsPlate = ({
     camera.position.z = 10
     
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.setPixelRatio(Math.max(window.devicePixelRatio || 1, 2))
     renderer.setClearColor(0x09090d, 1)
     renderer.setSize(width, height, false)
     renderer.domElement.style.display = 'block'

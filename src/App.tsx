@@ -4,7 +4,7 @@ import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, T
 
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { audioEngine } from './lib/AudioEngine'
-import { videoRecorder, VideoRecorder } from './lib/VideoRecorder'
+import { videoRecorder, VideoRecorder, type VideoQuality, type AspectRatio } from './lib/VideoRecorder'
 
 export interface SavedPreset {
   id: string
@@ -114,6 +114,16 @@ function App() {
   // Video Recording & Export state
   const [isRecording, setIsRecording] = useState<boolean>(false)
   const [recordingSeconds, setRecordingSeconds] = useState<number>(0)
+  const [recordQuality, setRecordQuality] = useState<VideoQuality>(() => {
+    return (localStorage.getItem('gurushake_rec_quality') as VideoQuality) || '1080p'
+  })
+  const [recordAspect, setRecordAspect] = useState<AspectRatio>(() => {
+    return (localStorage.getItem('gurushake_rec_aspect') as AspectRatio) || '1:1'
+  })
+  const [recordOverlay, setRecordOverlay] = useState<boolean>(() => {
+    const saved = localStorage.getItem('gurushake_rec_overlay')
+    return saved !== null ? saved === 'true' : true
+  })
 
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
@@ -493,23 +503,26 @@ function App() {
       if (isMediaActive && !isMediaPlaying) {
         audioEngine.playMedia()
         setIsMediaPlaying(true)
+      } else if (!isMediaActive && !isPlaying && isAudioEnabled) {
+        audioEngine.start(n, m)
       }
 
-      const mediaElem = audioEngine.getMediaElement()
-      const videoElem = (isVideoFile && mediaElem instanceof HTMLVideoElement) ? mediaElem : (stageVideoRef.current || null)
       const audioStream = audioEngine.getAudioDestinationStream()
 
       const started = videoRecorder.startRecording({
-        videoElement: videoElem,
         cymaticsCanvas: cymaticsCanvasRef.current,
         audioStream,
         frequency: resonantFrequency,
         noteName: getNoteName(resonantFrequency),
+        quality: recordQuality,
+        aspectRatio: recordAspect,
+        showOverlay: recordOverlay,
         onProgress: (sec) => {
           setRecordingSeconds(sec)
         },
-        onComplete: (blob) => {
-          const filename = `gurushake-cymatics-${Date.now()}.webm`
+        onComplete: (blob, ext = 'webm') => {
+          const aspectSlug = recordAspect.replace(':', 'x')
+          const filename = `gurushake-${recordQuality}-${aspectSlug}-${Date.now()}.${ext}`
           VideoRecorder.downloadBlob(blob, filename)
           setIsRecording(false)
           setRecordingSeconds(0)
@@ -714,7 +727,7 @@ function App() {
                 <button
                   onClick={toggleRecording}
                   className={`record-export-btn ${isRecording ? 'recording' : ''}`}
-                  title="Record and export the synchronized video and Cymatics pattern"
+                  title="Record and export the synchronized Cymatics pattern in HD"
                 >
                   {isRecording ? (
                     <>
@@ -724,7 +737,7 @@ function App() {
                   ) : (
                     <>
                       <Download size={14} />
-                      <span>RECORD & EXPORT VIDEO</span>
+                      <span>RECORD {recordQuality.toUpperCase()} VIDEO</span>
                     </>
                   )}
                 </button>
@@ -858,6 +871,108 @@ function App() {
                 Cymatics
               </button>
             </div>
+          </section>
+
+          {/* HD Video Recording & Export Card */}
+          <section className={`export-card ${isRecording ? 'recording' : ''}`}>
+            <div className="control-header">
+              <div className="group-title" style={{ margin: 0, color: isRecording ? '#ef4444' : '#00f3ff' }}>
+                <Video size={14} className={isRecording ? 'animate-pulse' : ''} />
+                <span>HD Video Export</span>
+              </div>
+              <span className="control-label" style={{ fontSize: '0.62rem', color: '#00f3ff', fontWeight: 700 }}>
+                {recordQuality.toUpperCase()} • 60 FPS
+              </span>
+            </div>
+
+            {/* Quality Selector */}
+            <div className="record-setting-row">
+              <div className="control-header">
+                <span className="control-label" style={{ fontSize: '0.65rem' }}>Video Quality</span>
+                <span className="control-val" style={{ fontSize: '0.65rem' }}>
+                  {recordQuality === '720p' ? '720p HD' : recordQuality === '1080p' ? '1080p Full HD' : '4K Ultra HD'}
+                </span>
+              </div>
+              <div className="quality-pill-group">
+                {(['720p', '1080p', '4k'] as const).map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    className={`quality-pill ${recordQuality === q ? 'active' : ''}`}
+                    onClick={() => {
+                      setRecordQuality(q)
+                      localStorage.setItem('gurushake_rec_quality', q)
+                    }}
+                    disabled={isRecording}
+                  >
+                    {q === '720p' ? '720p HD' : q === '1080p' ? '1080p HD' : '4K UHD'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Aspect Ratio Selector */}
+            <div className="record-setting-row">
+              <div className="control-header">
+                <span className="control-label" style={{ fontSize: '0.65rem' }}>Framing / Aspect Ratio</span>
+                <span className="control-val" style={{ fontSize: '0.65rem' }}>{recordAspect}</span>
+              </div>
+              <div className="quality-pill-group">
+                {[
+                  { id: '1:1', label: '1:1 Square' },
+                  { id: '16:9', label: '16:9 HD' },
+                  { id: '9:16', label: '9:16 Shorts' },
+                ].map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`quality-pill ${recordAspect === item.id ? 'active' : ''}`}
+                    onClick={() => {
+                      setRecordAspect(item.id as any)
+                      localStorage.setItem('gurushake_rec_aspect', item.id)
+                    }}
+                    disabled={isRecording}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Watermark / Frequency Overlay Toggle */}
+            <div className="record-setting-row">
+              <label className="record-checkbox-label" style={{ cursor: isRecording ? 'not-allowed' : 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={recordOverlay}
+                  onChange={(e) => {
+                    setRecordOverlay(e.target.checked)
+                    localStorage.setItem('gurushake_rec_overlay', String(e.target.checked))
+                  }}
+                  disabled={isRecording}
+                />
+                <span>Include Frequency Overlay</span>
+              </label>
+            </div>
+
+            {/* Main Record Action Button */}
+            <button
+              onClick={toggleRecording}
+              className={`record-export-btn ${isRecording ? 'recording' : ''}`}
+              title={isRecording ? 'Stop and download HD video' : 'Start recording the Cymatics board in high definition'}
+            >
+              {isRecording ? (
+                <>
+                  <span className="recording-dot" />
+                  <span>STOP & DOWNLOAD ({formatTime(recordingSeconds)})</span>
+                </>
+              ) : (
+                <>
+                  <Download size={14} />
+                  <span>RECORD & EXPORT {recordQuality.toUpperCase()}</span>
+                </>
+              )}
+            </button>
           </section>
 
           {/* Master Tuning */}
