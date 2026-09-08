@@ -133,24 +133,51 @@ export const CymaticsPlate = ({
     container.appendChild(renderer.domElement)
     onCanvasReady?.(renderer.domElement)
 
+// Creates a smooth, anti-aliased circular particle alpha map with soft radial falloff
+function createSoftParticleTexture(): THREE.Texture {
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  const center = size / 2
+  const gradient = ctx.createRadialGradient(center, center, 0, center, center, center)
+  gradient.addColorStop(0, 'rgba(255, 255, 255, 1)')
+  gradient.addColorStop(0.35, 'rgba(255, 255, 255, 0.85)')
+  gradient.addColorStop(0.7, 'rgba(255, 255, 255, 0.25)')
+  gradient.addColorStop(1, 'rgba(255, 255, 255, 0)')
+  ctx.fillStyle = gradient
+  ctx.beginPath()
+  ctx.arc(center, center, center, 0, Math.PI * 2)
+  ctx.fill()
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.needsUpdate = true
+  return texture
+}
+
     // Particles
     const geometry = new THREE.BufferGeometry()
     const posArray = new Float32Array(particleCount * 3)
+    const velArray = new Float32Array(particleCount * 2)
+
     for (let i = 0; i < particleCount; i++) {
-      posArray[i * 3] = (Math.random() - 0.5) * 2
-      posArray[i * 3 + 1] = (Math.random() - 0.5) * 2
+      posArray[i * 3] = (Math.random() - 0.5) * 1.8
+      posArray[i * 3 + 1] = (Math.random() - 0.5) * 1.8
       posArray[i * 3 + 2] = 0.01
     }
     geometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3))
     geometryRef.current = geometry
     
+    const softParticleTexture = createSoftParticleTexture()
     const pointsMaterial = new THREE.PointsMaterial({ 
       color: new THREE.Color(particleColor), 
-      size: 1.3, 
+      size: 2.2, 
       sizeAttenuation: false, 
+      map: softParticleTexture,
       transparent: true, 
-      opacity: frequency === 0 ? 0 : 0.85,
-      blending: THREE.AdditiveBlending 
+      opacity: frequency === 0 ? 0 : 0.82,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
     })
     materialRef.current = pointsMaterial
 
@@ -174,9 +201,8 @@ export const CymaticsPlate = ({
         if (isPulsingRef.current && (now - lastPulseTimeRef.current >= intervalMs)) {
           lastPulseTimeRef.current = now
           for (let i = 0; i < particleCount; i++) {
-            positions[i * 3] = (Math.random() - 0.5) * 2
-            positions[i * 3 + 1] = (Math.random() - 0.5) * 2
-            positions[i * 3 + 2] = 0.01
+            velArray[i * 2] += (Math.random() - 0.5) * 0.035
+            velArray[i * 2 + 1] += (Math.random() - 0.5) * 0.035
           }
         }
 
@@ -185,60 +211,68 @@ export const CymaticsPlate = ({
           transitionBoost.current = Math.max(0, transitionBoost.current - 0.04)
         }
 
-        // Continuous acoustic circulation (Faraday convection)
-        // Gently re-circulates particles from dead corners/edges back into active vibration zones
-        // so the plate NEVER becomes sparse or trapped in corners!
-        const recirculateBatch = Math.max(20, Math.floor(particleCount * 0.0025))
-        for (let r = 0; r < recirculateBatch; r++) {
-          const pIdx = Math.floor(Math.random() * particleCount) * 3
-          const px = positions[pIdx]
-          const py = positions[pIdx + 1]
-          // If stuck near outer edge or corner, respawn into the active standing wave field
-          if (Math.abs(px) > 0.86 || Math.abs(py) > 0.86 || (Math.abs(px) < 0.06 && Math.abs(py) < 0.06)) {
-            positions[pIdx] = (Math.random() - 0.5) * 1.6
-            positions[pIdx + 1] = (Math.random() - 0.5) * 1.6
-          }
-        }
-
-        // Physics scaling: higher frequency = more energetic migration
+        // Damping and acceleration scaling: viscous drag smoothly settles sand on nodal lines
         const boost = transitionBoost.current
         const physicsScale = Math.pow(Math.max(35, freq) / 200, 0.35)
-        const vScale = (0.022 + boost * 0.065) * physicsScale
-        const jBase = (0.0025 + boost * 0.010) * physicsScale
-        const jIntense = (0.005 + boost * 0.008) * physicsScale
+        const damping = 0.82
+        const accelScale = (0.0026 + boost * 0.007) * physicsScale
+
+        // Gentle acoustic recirculation (prevents static accumulation)
+        const recircCount = Math.max(8, Math.floor(particleCount * 0.001))
+        for (let r = 0; r < recircCount; r++) {
+          const pIdx = Math.floor(Math.random() * particleCount)
+          const px = positions[pIdx * 3]
+          const py = positions[pIdx * 3 + 1]
+          if (Math.abs(px) > 0.88 || Math.abs(py) > 0.88) {
+            positions[pIdx * 3] = (Math.random() - 0.5) * 1.6
+            positions[pIdx * 3 + 1] = (Math.random() - 0.5) * 1.6
+            velArray[pIdx * 2] = 0
+            velArray[pIdx * 2 + 1] = 0
+          }
+        }
 
         for (let i = 0; i < particleCount; i++) {
           let x = positions[i * 3]
           let y = positions[i * 3 + 1]
-          
-          const intensity = engine.getVibrationAt(x, y)
-          const { dx, dy } = engine.getGradientAt(x, y)
-          
-          // Anti-corner trap force: acoustic radiation pressure away from the 4 outer corner tips
-          const ax = Math.abs(x)
-          const ay = Math.abs(y)
-          let pushX = 0
-          let pushY = 0
-          if (ax > 0.80 && ay > 0.80) {
-            pushX = -Math.sign(x) * 0.006
-            pushY = -Math.sign(y) * 0.006
+
+          const { intensity, dx, dy } = engine.getFieldAndGradient(x, y)
+
+          // Acceleration directed toward nodal lines (f = 0)
+          let ax = -accelScale * dx
+          let ay = -accelScale * dy
+
+          // Smooth boundary restoring force (gently guides particles back without hard perimeter lines)
+          const ax_abs = Math.abs(x)
+          const ay_abs = Math.abs(y)
+          if (ax_abs > 0.86) {
+            ax -= Math.sign(x) * (ax_abs - 0.86) * 0.035
+          }
+          if (ay_abs > 0.86) {
+            ay -= Math.sign(y) * (ay_abs - 0.86) * 0.035
           }
 
-          // Move toward nodes (areas of minimum vibration)
-          x -= dx * vScale * intensity - pushX
-          y -= dy * vScale * intensity - pushY
+          // Velocity update with viscous friction
+          let vx = velArray[i * 2] * damping + ax
+          let vy = velArray[i * 2 + 1] * damping + ay
 
-          // Jitter (high vibration kicks sand into the air; zero vibration lets it settle)
-          const jitter = jBase + (jIntense * intensity)
-          x += (Math.random() - 0.5) * jitter
-          y += (Math.random() - 0.5) * jitter
+          // Subtle kinetic vibration (only in vibrating areas, zero on nodal lines)
+          if (intensity > 0.05) {
+            const thermal = 0.0006 * Math.min(1.0, intensity) * physicsScale
+            vx += (Math.random() - 0.5) * thermal
+            vy += (Math.random() - 0.5) * thermal
+          }
 
-          // Soft reflective bounds (bounces sand inward, prevents edge accumulation)
-          if (x > 0.98) x = 0.95 - Math.random() * 0.04
-          else if (x < -0.98) x = -0.95 + Math.random() * 0.04
-          if (y > 0.98) y = 0.95 - Math.random() * 0.04
-          else if (y < -0.98) y = -0.95 + Math.random() * 0.04
+          x += vx
+          y += vy
 
+          // Clamp softly within bounds
+          if (x > 0.95) { x = 0.95; vx = 0; }
+          else if (x < -0.95) { x = -0.95; vx = 0; }
+          if (y > 0.95) { y = 0.95; vy = 0; }
+          else if (y < -0.95) { y = -0.95; vy = 0; }
+
+          velArray[i * 2] = vx
+          velArray[i * 2 + 1] = vy
           positions[i * 3] = x
           positions[i * 3 + 1] = y
         }
