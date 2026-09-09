@@ -191,6 +191,9 @@ function youtubeProxyPlugin(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), youtubeProxyPlugin()]
+  plugins: [react(), youtubeProxyPlugin()],
+  server: {
+    allowedHosts: true
+  }
 })
 
