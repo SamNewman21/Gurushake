@@ -3,6 +3,7 @@ import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
+import { WelcomePage } from './components/WelcomePage'
 import { audioEngine } from './lib/AudioEngine'
 import { videoRecorder, VideoRecorder, type VideoQuality, type AspectRatio, type VideoFormat } from './lib/VideoRecorder'
 
@@ -159,6 +160,16 @@ function App() {
   const [isPulsing, setIsPulsing] = useState<boolean>(false)
   const [pulseTempoBpm, setPulseTempoBpm] = useState<number>(60)
   const [manualPulseTrigger, setManualPulseTrigger] = useState<number>(0)
+
+  // Welcome page state with localStorage persistence
+  const [skipWelcomeOnStartup, setSkipWelcomeOnStartup] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gurushake_skip_welcome') === 'true'
+    } catch {
+      return false
+    }
+  })
+  const [showWelcome, setShowWelcome] = useState<boolean>(() => !skipWelcomeOnStartup)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const stageVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -599,6 +610,38 @@ function App() {
     setSavedPresets((prev) => prev.filter((p) => p.id !== id))
   }
 
+  // Welcome page handlers
+  const handleToggleSkipWelcome = (skip: boolean) => {
+    setSkipWelcomeOnStartup(skip)
+    try {
+      if (skip) {
+        localStorage.setItem('gurushake_skip_welcome', 'true')
+      } else {
+        localStorage.removeItem('gurushake_skip_welcome')
+      }
+    } catch (e) {
+      console.warn('Could not save welcome preference to localStorage', e)
+    }
+  }
+
+  const handleEnterFromWelcome = (action: 'default' | '432hz' | 'youtube' | 'mic' = 'default') => {
+    setShowWelcome(false)
+    if (action === '432hz') {
+      setBaseFrequency(432)
+      setN(3)
+      setM(3)
+      setParticleColor('#00f3ff')
+      setIsPlaying(true)
+      setIsAudioEnabled(true)
+    } else if (action === 'youtube') {
+      const demoUrl = 'https://www.youtube.com/watch?v=Q3oItpVa9fs'
+      setYoutubeUrl(demoUrl)
+      handleLoadYoutubeUrl(demoUrl)
+    } else if (action === 'mic') {
+      handleToggleMic()
+    }
+  }
+
   const inputValue = freqInputStr !== '' ? freqInputStr : (baseFrequency === 0 ? '' : resonantFrequency)
 
   return (
@@ -608,10 +651,28 @@ function App() {
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      {showWelcome && (
+        <WelcomePage 
+          onEnter={handleEnterFromWelcome}
+          skipOnStartup={skipWelcomeOnStartup}
+          onToggleSkipOnStartup={handleToggleSkipWelcome}
+        />
+      )}
+
       {/* LEFT PANEL: Frequency, Microphone & Media Visualizer */}
       <aside className="side-panel animate-fade-in">
         <div className="brand-header">
-          <h1 className="brand-title">GURUSHAKE</h1>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+            <h1 className="brand-title">GURUSHAKE</h1>
+            <button 
+              onClick={() => setShowWelcome(true)} 
+              className="brand-welcome-btn"
+              title="Open Welcome & Quick Guide"
+            >
+              <Sparkles size={11} />
+              <span>Guide</span>
+            </button>
+          </div>
           <div className="brand-subtitle">
             <span className="pulse-dot" />
             <span>Cymatics Engine v1.0</span>
