@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -170,6 +170,60 @@ function App() {
     }
   })
   const [showWelcome, setShowWelcome] = useState<boolean>(() => !skipWelcomeOnStartup)
+
+  // Collapsible Side Panels state with localStorage persistence
+  const [isLeftCollapsed, setIsLeftCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gurushake_left_collapsed') === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  const [isRightCollapsed, setIsRightCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gurushake_right_collapsed') === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('gurushake_left_collapsed', isLeftCollapsed ? 'true' : 'false')
+    } catch {}
+  }, [isLeftCollapsed])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('gurushake_right_collapsed', isRightCollapsed ? 'true' : 'false')
+    } catch {}
+  }, [isRightCollapsed])
+
+  // Keyboard shortcuts: '[' to toggle Left Panel, ']' to toggle Right Panel, '\' for cinema mode
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const activeTag = document.activeElement?.tagName.toLowerCase()
+      if (activeTag === 'input' || activeTag === 'textarea' || (document.activeElement as HTMLElement)?.isContentEditable) {
+        return
+      }
+
+      if (e.key === '[') {
+        setIsLeftCollapsed((prev) => !prev)
+      } else if (e.key === ']') {
+        setIsRightCollapsed((prev) => !prev)
+      } else if (e.key === '\\') {
+        setIsLeftCollapsed((prev) => {
+          const next = !prev
+          setIsRightCollapsed(next)
+          return next
+        })
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const stageVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -659,19 +713,53 @@ function App() {
         />
       )}
 
+      {/* Floating Expand Tabs when panels are collapsed */}
+      {isLeftCollapsed && (
+        <button
+          onClick={() => setIsLeftCollapsed(false)}
+          className="floating-expand-tab left animate-fade-in"
+          title="Expand Left Panel (Hotkey: [)"
+        >
+          <PanelLeftOpen size={15} />
+          <span className="expand-tab-label">Frequency & Audio</span>
+          <span className="expand-tab-shortcut">[</span>
+        </button>
+      )}
+
+      {isRightCollapsed && (
+        <button
+          onClick={() => setIsRightCollapsed(false)}
+          className="floating-expand-tab right animate-fade-in"
+          title="Expand Right Panel (Hotkey: ])"
+        >
+          <span className="expand-tab-shortcut">]</span>
+          <span className="expand-tab-label">Controls</span>
+          <PanelRightOpen size={15} />
+        </button>
+      )}
+
       {/* LEFT PANEL: Frequency, Microphone & Media Visualizer */}
-      <aside className="side-panel animate-fade-in">
+      <aside className={`side-panel left-panel animate-fade-in ${isLeftCollapsed ? 'collapsed' : ''}`}>
         <div className="brand-header">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
             <h1 className="brand-title">GURUSHAKE</h1>
-            <button 
-              onClick={() => setShowWelcome(true)} 
-              className="brand-welcome-btn"
-              title="Open Welcome & Quick Guide"
-            >
-              <Sparkles size={11} />
-              <span>Guide</span>
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <button 
+                onClick={() => setShowWelcome(true)} 
+                className="brand-welcome-btn"
+                title="Open Welcome & Quick Guide"
+              >
+                <Sparkles size={11} />
+                <span>Guide</span>
+              </button>
+              <button
+                onClick={() => setIsLeftCollapsed(true)}
+                className="panel-collapse-btn"
+                title="Collapse Left Panel (Hotkey: [)"
+              >
+                <PanelLeftClose size={15} />
+              </button>
+            </div>
           </div>
           <div className="brand-subtitle">
             <span className="pulse-dot" />
@@ -1395,7 +1483,21 @@ function App() {
       </section>
 
       {/* RIGHT PANEL: Appearance, Saved Presets & Volume */}
-      <aside className="side-panel animate-fade-in">
+      <aside className={`side-panel right-panel animate-fade-in ${isRightCollapsed ? 'collapsed' : ''}`}>
+        <div className="right-panel-header">
+          <div className="right-panel-title">
+            <Sliders size={14} className="title-icon" />
+            <span>ENGINE CONTROLS</span>
+          </div>
+          <button
+            onClick={() => setIsRightCollapsed(true)}
+            className="panel-collapse-btn"
+            title="Collapse Right Panel (Hotkey: ])"
+          >
+            <PanelRightClose size={15} />
+          </button>
+        </div>
+
         <div className="panel-content custom-scrollbar">
           {/* Particle Color Palette */}
           <section className="control-group">
