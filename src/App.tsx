@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -224,6 +224,55 @@ function App() {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
+
+  // Collapsible cards state with localStorage persistence
+  const [collapsedCards, setCollapsedCards] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('gurushake_collapsed_cards')
+      if (saved) return JSON.parse(saved)
+    } catch {}
+    return {
+      'card-freq': false,
+      'card-media': false,
+      'card-mic': false,
+      'card-yt': false,
+      'card-export': false,
+      'card-tone': false,
+      'card-modes': false,
+      'card-color': false,
+      'card-density': false,
+      'card-board': false,
+      'card-pulse': false,
+      'card-presets': false,
+      'card-volume': false,
+    }
+  })
+
+  const toggleCard = (cardId: string) => {
+    setCollapsedCards((prev) => {
+      const next = { ...prev, [cardId]: !prev[cardId] }
+      try {
+        localStorage.setItem('gurushake_collapsed_cards', JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  }
+
+  const toggleAllInPanel = (panel: 'left' | 'right', collapse: boolean) => {
+    setCollapsedCards((prev) => {
+      const next = { ...prev }
+      const keys = panel === 'left' 
+        ? ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-export', 'card-tone', 'card-modes']
+        : ['card-color', 'card-density', 'card-board', 'card-pulse', 'card-presets', 'card-volume']
+      keys.forEach((k) => {
+        next[k] = collapse
+      })
+      try {
+        localStorage.setItem('gurushake_collapsed_cards', JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  }
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const stageVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -765,52 +814,94 @@ function App() {
             <span className="pulse-dot" />
             <span>Cymatics Engine v1.0</span>
           </div>
+
+          <div className="panel-sub-bar">
+            <span className="control-label" style={{ fontSize: '0.62rem' }}>Tools & Inputs</span>
+            <div style={{ display: 'flex', gap: '0.3rem' }}>
+              <button 
+                onClick={() => toggleAllInPanel('left', false)} 
+                className="panel-sub-link"
+                title="Expand all cards in Left Panel"
+              >
+                Expand All
+              </button>
+              <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
+              <button 
+                onClick={() => toggleAllInPanel('left', true)} 
+                className="panel-sub-link"
+                title="Collapse all cards in Left Panel"
+              >
+                Collapse All
+              </button>
+            </div>
+          </div>
         </div>
 
         <div className="panel-content custom-scrollbar">
           {/* Editable Resonant Frequency Card */}
-          <section className="stat-card">
-            <div className="control-header" style={{ marginBottom: '0.25rem' }}>
-              <span className="stat-label">Resonant Frequency</span>
-              <span className="control-label" style={{ fontSize: '0.6rem', color: '#00f3ff' }}>Editable</span>
+          <section className={`stat-card ${collapsedCards['card-freq'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-freq')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-freq'] ? 'collapsed' : ''}`} />
+                <span className="stat-label" style={{ margin: 0 }}>Resonant Frequency</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {collapsedCards['card-freq'] ? (
+                  <span className="card-collapsed-summary">{resonantFrequency} Hz</span>
+                ) : (
+                  <span className="control-label" style={{ fontSize: '0.6rem', color: '#00f3ff' }}>Editable</span>
+                )}
+              </div>
             </div>
             
-            <div className="stat-value-group">
-              <input
-                type="number"
-                min="0"
-                max="5000"
-                placeholder="0"
-                value={inputValue}
-                onChange={(e) => handleSetResonantFrequencyInput(e.target.value)}
-                onBlur={() => setFreqInputStr('')}
-                className="stat-value-input"
-                title="Type any target resonant frequency in Hz (0 clears particles)"
-              />
-              <span className="stat-unit">Hz</span>
-            </div>
+            {!collapsedCards['card-freq'] && (
+              <div className="card-body">
+                <div className="stat-value-group">
+                  <input
+                    type="number"
+                    min="0"
+                    max="5000"
+                    placeholder="0"
+                    value={inputValue}
+                    onChange={(e) => handleSetResonantFrequencyInput(e.target.value)}
+                    onBlur={() => setFreqInputStr('')}
+                    className="stat-value-input"
+                    title="Type any target resonant frequency in Hz (0 clears particles)"
+                  />
+                  <span className="stat-unit">Hz</span>
+                </div>
 
-            {/* Direct Slider for Resonant Frequency */}
-            <div className="direct-freq-group">
-              <div className="control-header">
-                <span className="control-label" style={{ fontSize: '0.65rem' }}>Target Frequency Slider</span>
-                <span className="control-val" style={{ fontSize: '0.65rem' }}>{resonantFrequency} Hz</span>
+                {/* Direct Slider for Resonant Frequency */}
+                <div className="direct-freq-group">
+                  <div className="control-header">
+                    <span className="control-label" style={{ fontSize: '0.65rem' }}>Target Frequency Slider</span>
+                    <span className="control-val" style={{ fontSize: '0.65rem' }}>{resonantFrequency} Hz</span>
+                  </div>
+                  <input 
+                    type="range" min="0" max="3000" step="1" 
+                    value={resonantFrequency} 
+                    onChange={(e) => handleSetResonantFrequencyInput(e.target.value)} 
+                  />
+                </div>
               </div>
-              <input 
-                type="range" min="0" max="3000" step="1" 
-                value={resonantFrequency} 
-                onChange={(e) => handleSetResonantFrequencyInput(e.target.value)} 
-              />
-            </div>
+            )}
           </section>
 
           {/* Media File Input Visualizer Card */}
-          <section className={`media-card ${isMediaActive ? 'active' : ''}`}>
-            <div className="control-header">
-              <div className="group-title" style={{ margin: 0, color: isMediaActive ? '#a855f7' : undefined }}>
-                {isVideoFile ? <Video size={14} /> : <Music size={14} />}
-                <span>{isVideoFile ? 'Synced Video Visualizer' : 'Audio / Video Visualizer'}</span>
+          <section className={`media-card ${isMediaActive ? 'active' : ''} ${collapsedCards['card-media'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-media')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-media'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0, color: isMediaActive ? '#a855f7' : undefined }}>
+                  {isVideoFile ? <Video size={14} /> : <Music size={14} />}
+                  <span>{isVideoFile ? 'Synced Video Visualizer' : 'Audio / Video Visualizer'}</span>
+                </div>
               </div>
+              {isMediaActive && (
+                <span className="toggle-badge active" style={{ fontSize: '0.58rem', background: '#a855f7', borderColor: '#a855f7', color: '#fff' }}>
+                  {isMediaPlaying ? 'PLAYING' : 'LOADED'}
+                </span>
+              )}
             </div>
 
             <input 
@@ -821,95 +912,428 @@ function App() {
               className="hidden-file-input" 
             />
 
-            {!isMediaActive ? (
-              <div 
-                className={`file-dropzone ${isDraggingFile ? 'drag-over' : ''}`}
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={handleDragOver}
-                onDrop={handleDrop}
-              >
-                <Upload size={22} />
-                <span className="file-dropzone-label">
-                  {isDraggingFile ? 'Drop File to Load!' : 'Upload / Drag & Drop File'}
-                </span>
-                <span className="file-dropzone-sub">MP4, WEBM, MOV, MP3, WAV</span>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                <div className="media-info-bar">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
-                    {isVideoFile ? <Video size={16} style={{ color: '#a855f7', flexShrink: 0 }} /> : <FileAudio size={16} style={{ color: '#a855f7', flexShrink: 0 }} />}
-                    <span className="media-filename" title={mediaFileName}>{mediaFileName}</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                    <button 
-                      onClick={() => fileInputRef.current?.click()} 
-                      className="toggle-badge"
-                      style={{ fontSize: '0.6rem' }}
-                    >
-                      CHANGE
-                    </button>
-                    <button 
-                      onClick={handleCloseMedia} 
-                      className="delete-preset-btn"
-                      title="Dismiss file"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="media-controls-row">
-                  <button 
-                    onClick={toggleMediaPlay}
-                    className="media-mini-play-btn"
+            {!collapsedCards['card-media'] && (
+              <div className="card-body">
+                {!isMediaActive ? (
+                  <div 
+                    className={`file-dropzone ${isDraggingFile ? 'drag-over' : ''}`}
+                    onClick={() => fileInputRef.current?.click()}
+                    onDragOver={handleDragOver}
+                    onDrop={handleDrop}
                   >
-                    {isMediaPlaying ? <Pause size={16} /> : <Play size={16} />}
-                  </button>
-
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                    <input 
-                      type="range"
-                      min="0"
-                      max={mediaDuration || 100}
-                      step="0.1"
-                      value={mediaCurrentTime}
-                      onChange={(e) => handleSeekMedia(parseFloat(e.target.value))}
-                    />
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }} className="media-time-text">
-                      <span>{formatTime(mediaCurrentTime)}</span>
-                      <span>{formatTime(mediaDuration)}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {isMediaPlaying && (
-                  <div className="mic-freq-display" style={{ borderColor: 'rgba(168, 85, 247, 0.3)' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      <span className="control-label" style={{ fontSize: '0.6rem' }}>Playing Pitch</span>
-                      <span className="mic-freq-val" style={{ color: '#a855f7' }}>
-                        {detectedMediaFreq > 0 ? `${detectedMediaFreq} Hz` : 'Analyzing...'}
-                      </span>
-                    </div>
-                    <span className="mic-note-badge" style={{ background: '#a855f7' }}>
-                      {getNoteName(detectedMediaFreq)}
+                    <Upload size={22} />
+                    <span className="file-dropzone-label">
+                      {isDraggingFile ? 'Drop File to Load!' : 'Upload / Drag & Drop File'}
                     </span>
+                    <span className="file-dropzone-sub">MP4, WEBM, MOV, MP3, WAV</span>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                    <div className="media-info-bar">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
+                        {isVideoFile ? <Video size={16} style={{ color: '#a855f7', flexShrink: 0 }} /> : <FileAudio size={16} style={{ color: '#a855f7', flexShrink: 0 }} />}
+                        <span className="media-filename" title={mediaFileName}>{mediaFileName}</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <button 
+                          onClick={() => fileInputRef.current?.click()} 
+                          className="toggle-badge"
+                          style={{ fontSize: '0.6rem' }}
+                        >
+                          CHANGE
+                        </button>
+                        <button 
+                          onClick={handleCloseMedia} 
+                          className="delete-preset-btn"
+                          title="Dismiss file"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="media-controls-row">
+                      <button 
+                        onClick={toggleMediaPlay}
+                        className="media-mini-play-btn"
+                      >
+                        {isMediaPlaying ? <Pause size={16} /> : <Play size={16} />}
+                      </button>
+
+                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                        <input 
+                          type="range"
+                          min="0"
+                          max={mediaDuration || 100}
+                          step="0.1"
+                          value={mediaCurrentTime}
+                          onChange={(e) => handleSeekMedia(parseFloat(e.target.value))}
+                        />
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }} className="media-time-text">
+                          <span>{formatTime(mediaCurrentTime)}</span>
+                          <span>{formatTime(mediaDuration)}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {isMediaPlaying && (
+                      <div className="mic-freq-display" style={{ borderColor: 'rgba(168, 85, 247, 0.3)' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column' }}>
+                          <span className="control-label" style={{ fontSize: '0.6rem' }}>Playing Pitch</span>
+                          <span className="mic-freq-val" style={{ color: '#a855f7' }}>
+                            {detectedMediaFreq > 0 ? `${detectedMediaFreq} Hz` : 'Analyzing...'}
+                          </span>
+                        </div>
+                        <span className="mic-note-badge" style={{ background: '#a855f7' }}>
+                          {getNoteName(detectedMediaFreq)}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Recording Volume Control */}
+                    <div className="rec-volume-box">
+                      <div className="control-header" style={{ marginBottom: '0.2rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                          {recordingVolume === 0 ? (
+                            <VolumeX size={12} style={{ color: '#ef4444' }} />
+                          ) : (
+                            <Volume2 size={12} style={{ color: '#00f3ff' }} />
+                          )}
+                          <span className="control-label" style={{ fontSize: '0.62rem' }}>Recording Volume</span>
+                        </div>
+                        <span className="control-val" style={{ fontSize: '0.62rem', color: recordingVolume === 0 ? '#ef4444' : '#00f3ff' }}>
+                          {recordingVolume === 0 ? 'MUTED' : `${Math.round(recordingVolume * 100)}%`}
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <input
+                          type="range"
+                          min="0"
+                          max="1.5"
+                          step="0.05"
+                          value={recordingVolume}
+                          onChange={(e) => handleRecordingVolumeChange(parseFloat(e.target.value))}
+                          className="rec-vol-slider"
+                          title="Adjust the audio volume of the exported video file (0% to 150%)"
+                        />
+                        <button
+                          type="button"
+                          className="rec-vol-quick-btn"
+                          onClick={() => handleRecordingVolumeChange(recordingVolume === 0 ? 1.0 : 0)}
+                          title={recordingVolume === 0 ? 'Restore 100% volume' : 'Mute recording'}
+                        >
+                          {recordingVolume === 0 ? 'UNMUTE' : 'MUTE'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Download / Export Video Button */}
+                    <button
+                      onClick={toggleRecording}
+                      className={`record-export-btn ${isRecording ? 'recording' : ''}`}
+                      title="Record and export the synchronized Cymatics pattern in HD"
+                    >
+                      {isRecording ? (
+                        <>
+                          <span className="recording-dot" />
+                          <span>STOP & DOWNLOAD ({formatTime(recordingSeconds)})</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download size={14} />
+                          <span>RECORD {recordQuality.toUpperCase()} VIDEO</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* Live Microphone Input Card */}
+          <section className={`mic-card ${isMicEnabled ? 'active' : ''} ${collapsedCards['card-mic'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-mic')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-mic'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0, color: isMicEnabled ? '#00f3ff' : undefined }}>
+                  <Radio size={14} className={isMicEnabled ? 'animate-pulse' : ''} />
+                  <span>Live Microphone Input</span>
+                </div>
+              </div>
+              {isMicEnabled && (
+                <span className="toggle-badge active" style={{ fontSize: '0.58rem' }}>
+                  {detectedMicFreq > 0 ? `${detectedMicFreq} Hz` : 'ON'}
+                </span>
+              )}
+            </div>
+
+            {!collapsedCards['card-mic'] && (
+              <div className="card-body">
+                <button 
+                  onClick={handleToggleMic}
+                  className={`mic-toggle-btn ${isMicEnabled ? 'active' : ''}`}
+                >
+                  {isMicEnabled ? <Mic size={16} /> : <MicOff size={16} />}
+                  <span>{isMicEnabled ? 'MIC LISTENING (ON)' : 'TURN ON MIC INPUT'}</span>
+                </button>
+
+                {isMicEnabled && (
+                  <div className="mic-freq-display">
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      <span className="control-label" style={{ fontSize: '0.6rem' }}>Detected Pitch</span>
+                      <span className="mic-freq-val">{detectedMicFreq > 0 ? `${detectedMicFreq} Hz` : 'Listening...'}</span>
+                    </div>
+                    <span className="mic-note-badge">{getNoteName(detectedMicFreq)}</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* YouTube URL Visualizer */}
+          <section className={`yt-url-card ${collapsedCards['card-yt'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-yt')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-yt'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0, color: '#ff0000' }}>
+                  <Youtube size={15} />
+                  <span>YouTube URL Visualizer</span>
+                </div>
+              </div>
+              {youtubeVideoId && (
+                <span className="toggle-badge active" style={{ background: '#ff0000', borderColor: '#ff0000', color: '#ffffff', fontSize: '0.58rem' }}>
+                  ACTIVE
+                </span>
+              )}
+            </div>
+
+            {!collapsedCards['card-yt'] && (
+              <div className="card-body">
+                <form 
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    handleLoadYoutubeUrl()
+                  }}
+                  className="yt-input-row"
+                >
+                  <input
+                    type="text"
+                    placeholder="Paste YouTube URL..."
+                    value={youtubeUrl}
+                    onChange={(e) => {
+                      setYoutubeUrl(e.target.value)
+                      if (ytError) setYtError(null)
+                    }}
+                    className="yt-input"
+                    disabled={isYtLoading}
+                  />
+                  <button 
+                    type="submit" 
+                    className="yt-load-btn"
+                    disabled={isYtLoading || !youtubeUrl.trim()}
+                  >
+                    {isYtLoading ? (
+                      <>
+                        <RefreshCw size={13} className="animate-spin" />
+                        <span>LOAD</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play size={13} />
+                        <span>LOAD</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {isYtLoading && (
+                  <div className="yt-status-msg yt-status-loading">
+                    <RefreshCw size={12} className="animate-spin" />
+                    <span>Extracting & loading YouTube audio...</span>
                   </div>
                 )}
 
-                {/* Recording Volume Control */}
-                <div className="rec-volume-box">
-                  <div className="control-header" style={{ marginBottom: '0.2rem' }}>
+                {ytError && (
+                  <div className="yt-status-msg yt-status-error">
+                    <X size={12} />
+                    <span>{ytError}</span>
+                  </div>
+                )}
+
+                <div className="yt-quick-chips">
+                  <span className="yt-chip-label">Quick Try:</span>
+                  <button
+                    type="button"
+                    className="yt-chip"
+                    onClick={() => {
+                      setYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
+                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
+                    }}
+                  >
+                    432Hz Sound
+                  </button>
+                  <button
+                    type="button"
+                    className="yt-chip"
+                    onClick={() => {
+                      setYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+                    }}
+                  >
+                    Synth Pop
+                  </button>
+                  <button
+                    type="button"
+                    className="yt-chip"
+                    onClick={() => {
+                      setYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
+                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
+                    }}
+                  >
+                    Cymatics
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* HD Video Recording & Export Card */}
+          <section className={`export-card ${isRecording ? 'recording' : ''} ${collapsedCards['card-export'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-export')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-export'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0, color: isRecording ? '#ef4444' : '#00f3ff' }}>
+                  <Video size={14} className={isRecording ? 'animate-pulse' : ''} />
+                  <span>HD Video Export</span>
+                </div>
+              </div>
+              <span className="control-label" style={{ fontSize: '0.62rem', color: '#00f3ff', fontWeight: 700 }}>
+                {isRecording ? `REC ${formatTime(recordingSeconds)}` : `${recordQuality.toUpperCase()} • 60 FPS`}
+              </span>
+            </div>
+
+            {!collapsedCards['card-export'] && (
+              <div className="card-body">
+                {/* Quality Selector */}
+                <div className="record-setting-row">
+                  <div className="control-header">
+                    <span className="control-label" style={{ fontSize: '0.65rem' }}>Video Quality</span>
+                    <span className="control-val" style={{ fontSize: '0.65rem' }}>
+                      {recordQuality === '720p' ? '720p HD' : recordQuality === '1080p' ? '1080p Full HD' : '4K Ultra HD'}
+                    </span>
+                  </div>
+                  <div className="quality-pill-group">
+                    {(['720p', '1080p', '4k'] as const).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        className={`quality-pill ${recordQuality === q ? 'active' : ''}`}
+                        onClick={() => {
+                          setRecordQuality(q)
+                          localStorage.setItem('gurushake_rec_quality', q)
+                        }}
+                        disabled={isRecording}
+                      >
+                        {q === '720p' ? '720p HD' : q === '1080p' ? '1080p HD' : '4K UHD'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Aspect Ratio Selector */}
+                <div className="record-setting-row">
+                  <div className="control-header">
+                    <span className="control-label" style={{ fontSize: '0.65rem' }}>Framing / Aspect Ratio</span>
+                    <span className="control-val" style={{ fontSize: '0.65rem' }}>{recordAspect}</span>
+                  </div>
+                  <div className="quality-pill-group">
+                    {[
+                      { id: '1:1', label: '1:1 Square' },
+                      { id: '16:9', label: '16:9 HD' },
+                      { id: '9:16', label: '9:16 Shorts' },
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`quality-pill ${recordAspect === item.id ? 'active' : ''}`}
+                        onClick={() => {
+                          setRecordAspect(item.id as any)
+                          localStorage.setItem('gurushake_rec_aspect', item.id)
+                        }}
+                        disabled={isRecording}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Container Format Selector */}
+                <div className="record-setting-row">
+                  <div className="control-header">
+                    <span className="control-label" style={{ fontSize: '0.65rem' }}>Video Format</span>
+                    <span className="control-val" style={{ fontSize: '0.65rem', color: '#00f3ff' }}>
+                      {recordFormat === 'webm' ? 'WebM (VP9 Master)' : 'MP4 (H.264)'}
+                    </span>
+                  </div>
+                  <div className="quality-pill-group" style={{ gridTemplateColumns: '1.4fr 1fr' }}>
+                    <button
+                      type="button"
+                      className={`quality-pill ${recordFormat === 'webm' ? 'active' : ''}`}
+                      onClick={() => {
+                        setRecordFormat('webm')
+                        localStorage.setItem('gurushake_rec_format', 'webm')
+                      }}
+                      disabled={isRecording}
+                      title="WebM with VP9: Best quality, high bitrate, and unlimited uninterrupted recording length"
+                    >
+                      WebM (VP9 - Studio)
+                    </button>
+                    <button
+                      type="button"
+                      className={`quality-pill ${recordFormat === 'mp4' ? 'active' : ''}`}
+                      onClick={() => {
+                        setRecordFormat('mp4')
+                        localStorage.setItem('gurushake_rec_format', 'mp4')
+                      }}
+                      disabled={isRecording}
+                      title="Standard MP4 with H.264"
+                    >
+                      MP4 (H.264)
+                    </button>
+                  </div>
+                </div>
+
+                {/* Watermark / Frequency Overlay Toggle */}
+                <div className="record-setting-row">
+                  <label className="record-checkbox-label" style={{ cursor: isRecording ? 'not-allowed' : 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={recordOverlay}
+                      onChange={(e) => {
+                        setRecordOverlay(e.target.checked)
+                        localStorage.setItem('gurushake_rec_overlay', String(e.target.checked))
+                      }}
+                      disabled={isRecording}
+                    />
+                    <span>Include Frequency Overlay</span>
+                  </label>
+                </div>
+
+                {/* Recording Audio Volume */}
+                <div className="record-setting-row">
+                  <div className="control-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                       {recordingVolume === 0 ? (
                         <VolumeX size={12} style={{ color: '#ef4444' }} />
                       ) : (
                         <Volume2 size={12} style={{ color: '#00f3ff' }} />
                       )}
-                      <span className="control-label" style={{ fontSize: '0.62rem' }}>Recording Volume</span>
+                      <span className="control-label" style={{ fontSize: '0.65rem' }}>Recording Audio Volume</span>
                     </div>
-                    <span className="control-val" style={{ fontSize: '0.62rem', color: recordingVolume === 0 ? '#ef4444' : '#00f3ff' }}>
-                      {recordingVolume === 0 ? 'MUTED' : `${Math.round(recordingVolume * 100)}%`}
+                    <span className="control-val" style={{ fontSize: '0.65rem', color: recordingVolume === 0 ? '#ef4444' : '#00f3ff' }}>
+                      {recordingVolume === 0 ? 'Muted (0%)' : `${Math.round(recordingVolume * 100)}%`}
                     </span>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -923,22 +1347,32 @@ function App() {
                       className="rec-vol-slider"
                       title="Adjust the audio volume of the exported video file (0% to 150%)"
                     />
-                    <button
-                      type="button"
-                      className="rec-vol-quick-btn"
-                      onClick={() => handleRecordingVolumeChange(recordingVolume === 0 ? 1.0 : 0)}
-                      title={recordingVolume === 0 ? 'Restore 100% volume' : 'Mute recording'}
-                    >
-                      {recordingVolume === 0 ? 'UNMUTE' : 'MUTE'}
-                    </button>
+                  </div>
+                  <div className="quality-pill-group" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+                    {[
+                      { label: 'Mute', val: 0 },
+                      { label: '50%', val: 0.5 },
+                      { label: '100%', val: 1.0 },
+                      { label: '150%', val: 1.5 },
+                    ].map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        className={`quality-pill ${Math.abs(recordingVolume - item.val) < 0.01 ? 'active' : ''}`}
+                        onClick={() => handleRecordingVolumeChange(item.val)}
+                        disabled={isRecording}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                {/* Download / Export Video Button */}
+                {/* Main Record Action Button */}
                 <button
                   onClick={toggleRecording}
                   className={`record-export-btn ${isRecording ? 'recording' : ''}`}
-                  title="Record and export the synchronized Cymatics pattern in HD"
+                  title={isRecording ? 'Stop and download HD video' : 'Start recording the Cymatics board in high definition'}
                 >
                   {isRecording ? (
                     <>
@@ -948,7 +1382,7 @@ function App() {
                   ) : (
                     <>
                       <Download size={14} />
-                      <span>RECORD {recordQuality.toUpperCase()} VIDEO</span>
+                      <span>RECORD & EXPORT {recordQuality.toUpperCase()}</span>
                     </>
                   )}
                 </button>
@@ -956,387 +1390,94 @@ function App() {
             )}
           </section>
 
-          {/* Live Microphone Input Card */}
-          <section className={`mic-card ${isMicEnabled ? 'active' : ''}`}>
-            <div className="control-header">
-              <div className="group-title" style={{ margin: 0, color: isMicEnabled ? '#00f3ff' : undefined }}>
-                <Radio size={14} className={isMicEnabled ? 'animate-pulse' : ''} />
-                <span>Live Microphone Input</span>
-              </div>
-            </div>
-
-            <button 
-              onClick={handleToggleMic}
-              className={`mic-toggle-btn ${isMicEnabled ? 'active' : ''}`}
-            >
-              {isMicEnabled ? <Mic size={16} /> : <MicOff size={16} />}
-              <span>{isMicEnabled ? 'MIC LISTENING (ON)' : 'TURN ON MIC INPUT'}</span>
-            </button>
-
-            {isMicEnabled && (
-              <div className="mic-freq-display">
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  <span className="control-label" style={{ fontSize: '0.6rem' }}>Detected Pitch</span>
-                  <span className="mic-freq-val">{detectedMicFreq > 0 ? `${detectedMicFreq} Hz` : 'Listening...'}</span>
-                </div>
-                <span className="mic-note-badge">{getNoteName(detectedMicFreq)}</span>
-              </div>
-            )}
-          </section>
-
-          {/* YouTube URL Visualizer */}
-          <section className="yt-url-card">
-            <div className="control-header">
-              <div className="group-title" style={{ margin: 0, color: '#ff0000' }}>
-                <Youtube size={15} />
-                <span>YouTube URL Visualizer</span>
-              </div>
-              {youtubeVideoId && (
-                <span className="toggle-badge active" style={{ background: '#ff0000', borderColor: '#ff0000', color: '#ffffff' }}>
-                  ACTIVE
-                </span>
-              )}
-            </div>
-
-            <form 
-              onSubmit={(e) => {
-                e.preventDefault()
-                handleLoadYoutubeUrl()
-              }}
-              className="yt-input-row"
-            >
-              <input
-                type="text"
-                placeholder="Paste YouTube URL..."
-                value={youtubeUrl}
-                onChange={(e) => {
-                  setYoutubeUrl(e.target.value)
-                  if (ytError) setYtError(null)
-                }}
-                className="yt-input"
-                disabled={isYtLoading}
-              />
-              <button 
-                type="submit" 
-                className="yt-load-btn"
-                disabled={isYtLoading || !youtubeUrl.trim()}
-              >
-                {isYtLoading ? (
-                  <>
-                    <RefreshCw size={13} className="animate-spin" />
-                    <span>LOAD</span>
-                  </>
-                ) : (
-                  <>
-                    <Play size={13} />
-                    <span>LOAD</span>
-                  </>
-                )}
-              </button>
-            </form>
-
-            {isYtLoading && (
-              <div className="yt-status-msg yt-status-loading">
-                <RefreshCw size={12} className="animate-spin" />
-                <span>Extracting & loading YouTube audio...</span>
-              </div>
-            )}
-
-            {ytError && (
-              <div className="yt-status-msg yt-status-error">
-                <X size={12} />
-                <span>{ytError}</span>
-              </div>
-            )}
-
-            <div className="yt-quick-chips">
-              <span className="yt-chip-label">Quick Try:</span>
-              <button
-                type="button"
-                className="yt-chip"
-                onClick={() => {
-                  setYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
-                  handleLoadYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
-                }}
-              >
-                432Hz Sound
-              </button>
-              <button
-                type="button"
-                className="yt-chip"
-                onClick={() => {
-                  setYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
-                  handleLoadYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
-                }}
-              >
-                Synth Pop
-              </button>
-              <button
-                type="button"
-                className="yt-chip"
-                onClick={() => {
-                  setYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
-                  handleLoadYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
-                }}
-              >
-                Cymatics
-              </button>
-            </div>
-          </section>
-
-          {/* HD Video Recording & Export Card */}
-          <section className={`export-card ${isRecording ? 'recording' : ''}`}>
-            <div className="control-header">
-              <div className="group-title" style={{ margin: 0, color: isRecording ? '#ef4444' : '#00f3ff' }}>
-                <Video size={14} className={isRecording ? 'animate-pulse' : ''} />
-                <span>HD Video Export</span>
-              </div>
-              <span className="control-label" style={{ fontSize: '0.62rem', color: '#00f3ff', fontWeight: 700 }}>
-                {recordQuality.toUpperCase()} • 60 FPS
-              </span>
-            </div>
-
-            {/* Quality Selector */}
-            <div className="record-setting-row">
-              <div className="control-header">
-                <span className="control-label" style={{ fontSize: '0.65rem' }}>Video Quality</span>
-                <span className="control-val" style={{ fontSize: '0.65rem' }}>
-                  {recordQuality === '720p' ? '720p HD' : recordQuality === '1080p' ? '1080p Full HD' : '4K Ultra HD'}
-                </span>
-              </div>
-              <div className="quality-pill-group">
-                {(['720p', '1080p', '4k'] as const).map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    className={`quality-pill ${recordQuality === q ? 'active' : ''}`}
-                    onClick={() => {
-                      setRecordQuality(q)
-                      localStorage.setItem('gurushake_rec_quality', q)
-                    }}
-                    disabled={isRecording}
-                  >
-                    {q === '720p' ? '720p HD' : q === '1080p' ? '1080p HD' : '4K UHD'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Aspect Ratio Selector */}
-            <div className="record-setting-row">
-              <div className="control-header">
-                <span className="control-label" style={{ fontSize: '0.65rem' }}>Framing / Aspect Ratio</span>
-                <span className="control-val" style={{ fontSize: '0.65rem' }}>{recordAspect}</span>
-              </div>
-              <div className="quality-pill-group">
-                {[
-                  { id: '1:1', label: '1:1 Square' },
-                  { id: '16:9', label: '16:9 HD' },
-                  { id: '9:16', label: '9:16 Shorts' },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`quality-pill ${recordAspect === item.id ? 'active' : ''}`}
-                    onClick={() => {
-                      setRecordAspect(item.id as any)
-                      localStorage.setItem('gurushake_rec_aspect', item.id)
-                    }}
-                    disabled={isRecording}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Container Format Selector */}
-            <div className="record-setting-row">
-              <div className="control-header">
-                <span className="control-label" style={{ fontSize: '0.65rem' }}>Video Format</span>
-                <span className="control-val" style={{ fontSize: '0.65rem', color: '#00f3ff' }}>
-                  {recordFormat === 'webm' ? 'WebM (VP9 Master)' : 'MP4 (H.264)'}
-                </span>
-              </div>
-              <div className="quality-pill-group" style={{ gridTemplateColumns: '1.4fr 1fr' }}>
-                <button
-                  type="button"
-                  className={`quality-pill ${recordFormat === 'webm' ? 'active' : ''}`}
-                  onClick={() => {
-                    setRecordFormat('webm')
-                    localStorage.setItem('gurushake_rec_format', 'webm')
-                  }}
-                  disabled={isRecording}
-                  title="WebM with VP9: Best quality, high bitrate, and unlimited uninterrupted recording length"
-                >
-                  WebM (VP9 - Studio)
-                </button>
-                <button
-                  type="button"
-                  className={`quality-pill ${recordFormat === 'mp4' ? 'active' : ''}`}
-                  onClick={() => {
-                    setRecordFormat('mp4')
-                    localStorage.setItem('gurushake_rec_format', 'mp4')
-                  }}
-                  disabled={isRecording}
-                  title="Standard MP4 with H.264"
-                >
-                  MP4 (H.264)
-                </button>
-              </div>
-            </div>
-
-            {/* Watermark / Frequency Overlay Toggle */}
-            <div className="record-setting-row">
-              <label className="record-checkbox-label" style={{ cursor: isRecording ? 'not-allowed' : 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={recordOverlay}
-                  onChange={(e) => {
-                    setRecordOverlay(e.target.checked)
-                    localStorage.setItem('gurushake_rec_overlay', String(e.target.checked))
-                  }}
-                  disabled={isRecording}
-                />
-                <span>Include Frequency Overlay</span>
-              </label>
-            </div>
-
-            {/* Recording Audio Volume */}
-            <div className="record-setting-row">
-              <div className="control-header">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  {recordingVolume === 0 ? (
-                    <VolumeX size={12} style={{ color: '#ef4444' }} />
-                  ) : (
-                    <Volume2 size={12} style={{ color: '#00f3ff' }} />
-                  )}
-                  <span className="control-label" style={{ fontSize: '0.65rem' }}>Recording Audio Volume</span>
-                </div>
-                <span className="control-val" style={{ fontSize: '0.65rem', color: recordingVolume === 0 ? '#ef4444' : '#00f3ff' }}>
-                  {recordingVolume === 0 ? 'Muted (0%)' : `${Math.round(recordingVolume * 100)}%`}
-                </span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <input
-                  type="range"
-                  min="0"
-                  max="1.5"
-                  step="0.05"
-                  value={recordingVolume}
-                  onChange={(e) => handleRecordingVolumeChange(parseFloat(e.target.value))}
-                  className="rec-vol-slider"
-                  title="Adjust the audio volume of the exported video file (0% to 150%)"
-                />
-              </div>
-              <div className="quality-pill-group" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-                {[
-                  { label: 'Mute', val: 0 },
-                  { label: '50%', val: 0.5 },
-                  { label: '100%', val: 1.0 },
-                  { label: '150%', val: 1.5 },
-                ].map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    className={`quality-pill ${Math.abs(recordingVolume - item.val) < 0.01 ? 'active' : ''}`}
-                    onClick={() => handleRecordingVolumeChange(item.val)}
-                    disabled={isRecording}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Main Record Action Button */}
-            <button
-              onClick={toggleRecording}
-              className={`record-export-btn ${isRecording ? 'recording' : ''}`}
-              title={isRecording ? 'Stop and download HD video' : 'Start recording the Cymatics board in high definition'}
-            >
-              {isRecording ? (
-                <>
-                  <span className="recording-dot" />
-                  <span>STOP & DOWNLOAD ({formatTime(recordingSeconds)})</span>
-                </>
-              ) : (
-                <>
-                  <Download size={14} />
-                  <span>RECORD & EXPORT {recordQuality.toUpperCase()}</span>
-                </>
-              )}
-            </button>
-          </section>
-
           {/* Master Tuning */}
-          <section className="control-group">
-            <div className="group-title">
-              <Zap size={14} />
-              <span>Base Tone Tuning</span>
+          <section className={`control-group ${collapsedCards['card-tone'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-tone')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-tone'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Zap size={14} />
+                  <span>Base Tone Tuning</span>
+                </div>
+              </div>
+              <span className="card-collapsed-summary">{baseFrequency} Hz</span>
             </div>
             
-            <div className="control-item">
-              <div className="control-header">
-                <span className="control-label">Base Tone</span>
-                <span className="control-val">{baseFrequency}Hz</span>
-              </div>
-              <input 
-                type="range" min="0" max="1500" step="1" 
-                value={baseFrequency} 
-                onChange={(e) => handleBaseFreqSliderChange(parseInt(e.target.value))} 
-              />
-            </div>
+            {!collapsedCards['card-tone'] && (
+              <div className="card-body">
+                <div className="control-item">
+                  <div className="control-header">
+                    <span className="control-label">Base Tone</span>
+                    <span className="control-val">{baseFrequency}Hz</span>
+                  </div>
+                  <input 
+                    type="range" min="0" max="1500" step="1" 
+                    value={baseFrequency} 
+                    onChange={(e) => handleBaseFreqSliderChange(parseInt(e.target.value))} 
+                  />
+                </div>
 
-            <div className="preset-grid">
-              {[40, 432, 528].map((freq) => (
-                <button 
-                  key={freq}
-                  onClick={() => handleBaseFreqSliderChange(freq)}
-                  className={`preset-btn ${baseFrequency === freq ? 'active' : ''}`}
-                >
-                  {freq} Hz
-                </button>
-              ))}
-            </div>
+                <div className="preset-grid">
+                  {[40, 432, 528].map((freq) => (
+                    <button 
+                      key={freq}
+                      onClick={() => handleBaseFreqSliderChange(freq)}
+                      className={`preset-btn ${baseFrequency === freq ? 'active' : ''}`}
+                    >
+                      {freq} Hz
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Resonant Modes */}
-          <section className="control-group">
-            <div className="group-title">
-              <Sliders size={14} />
-              <span>Resonant Modes</span>
+          <section className={`control-group ${collapsedCards['card-modes'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-modes')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-modes'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Sliders size={14} />
+                  <span>Resonant Modes</span>
+                </div>
+              </div>
+              <span className="card-collapsed-summary">({n}, {m})</span>
             </div>
             
-            <div className="control-item">
-              <div className="control-header">
-                <span className="control-label">Horizontal Pattern (N)</span>
-                <span className="control-val">{n}</span>
+            {!collapsedCards['card-modes'] && (
+              <div className="card-body">
+                <div className="control-item">
+                  <div className="control-header">
+                    <span className="control-label">Horizontal Pattern (N)</span>
+                    <span className="control-val">{n}</span>
+                  </div>
+                  <input 
+                    type="range" min="1" max="20" step="0.25" 
+                    value={n} 
+                    onChange={(e) => {
+                      setFreqInputStr('')
+                      setN(parseFloat(e.target.value))
+                    }} 
+                  />
+                </div>
+                
+                <div className="control-item">
+                  <div className="control-header">
+                    <span className="control-label">Vertical Pattern (M)</span>
+                    <span className="control-val">{m}</span>
+                  </div>
+                  <input 
+                    type="range" min="1" max="20" step="0.25" 
+                    value={m} 
+                    onChange={(e) => {
+                      setFreqInputStr('')
+                      setM(parseFloat(e.target.value))
+                    }} 
+                  />
+                </div>
               </div>
-              <input 
-                type="range" min="1" max="20" step="0.25" 
-                value={n} 
-                onChange={(e) => {
-                  setFreqInputStr('')
-                  setN(parseFloat(e.target.value))
-                }} 
-              />
-            </div>
-            
-            <div className="control-item">
-              <div className="control-header">
-                <span className="control-label">Vertical Pattern (M)</span>
-                <span className="control-val">{m}</span>
-              </div>
-              <input 
-                type="range" min="1" max="20" step="0.25" 
-                value={m} 
-                onChange={(e) => {
-                  setFreqInputStr('')
-                  setM(parseFloat(e.target.value))
-                }} 
-              />
-            </div>
+            )}
           </section>
         </div>
       </aside>
@@ -1498,254 +1639,358 @@ function App() {
           </button>
         </div>
 
+        <div className="panel-sub-bar" style={{ marginTop: '0.4rem', marginBottom: '0.2rem' }}>
+          <span className="control-label" style={{ fontSize: '0.62rem' }}>Controls & Tuning</span>
+          <div style={{ display: 'flex', gap: '0.3rem' }}>
+            <button 
+              onClick={() => toggleAllInPanel('right', false)} 
+              className="panel-sub-link"
+              title="Expand all sections in Right Panel"
+            >
+              Expand All
+            </button>
+            <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
+            <button 
+              onClick={() => toggleAllInPanel('right', true)} 
+              className="panel-sub-link"
+              title="Collapse all sections in Right Panel"
+            >
+              Collapse All
+            </button>
+          </div>
+        </div>
+
         <div className="panel-content custom-scrollbar">
           {/* Particle Color Palette */}
-          <section className="control-group">
-            <div className="group-title">
-              <Palette size={14} />
-              <span>Particle Color</span>
-            </div>
-
-            <div className="color-presets-row">
-              {COLOR_PRESETS.map((preset) => (
-                <button
-                  key={preset.hex}
-                  title={preset.name}
-                  onClick={() => setParticleColor(preset.hex)}
-                  className={`color-swatch-btn ${particleColor.toLowerCase() === preset.hex.toLowerCase() ? 'active' : ''}`}
-                  style={{ backgroundColor: preset.hex, color: preset.hex }}
-                />
-              ))}
-            </div>
-
-            <div className="color-picker-wrapper">
-              <input
-                type="color"
-                value={particleColor}
-                onChange={(e) => setParticleColor(e.target.value)}
-                className="color-picker-input"
-                title="Choose custom color"
+          <section className={`control-group ${collapsedCards['card-color'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-color')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-color'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Palette size={14} />
+                  <span>Particle Color</span>
+                </div>
+              </div>
+              <span 
+                style={{ 
+                  width: 14, 
+                  height: 14, 
+                  borderRadius: '50%', 
+                  backgroundColor: particleColor, 
+                  boxShadow: `0 0 6px ${particleColor}`,
+                  display: 'inline-block'
+                }} 
               />
-              <span className="color-hex-code">{particleColor}</span>
             </div>
+
+            {!collapsedCards['card-color'] && (
+              <div className="card-body">
+                <div className="color-presets-row">
+                  {COLOR_PRESETS.map((preset) => (
+                    <button
+                      key={preset.hex}
+                      title={preset.name}
+                      onClick={() => setParticleColor(preset.hex)}
+                      className={`color-swatch-btn ${particleColor.toLowerCase() === preset.hex.toLowerCase() ? 'active' : ''}`}
+                      style={{ backgroundColor: preset.hex, color: preset.hex }}
+                    />
+                  ))}
+                </div>
+
+                <div className="color-picker-wrapper">
+                  <input
+                    type="color"
+                    value={particleColor}
+                    onChange={(e) => setParticleColor(e.target.value)}
+                    className="color-picker-input"
+                    title="Choose custom color"
+                  />
+                  <span className="color-hex-code">{particleColor}</span>
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Particle Density */}
-          <section className="control-group">
-            <div className="group-title">
-              <Layers size={14} />
-              <span>Particle Density</span>
-            </div>
-            <div className="control-item">
-              <div className="control-header">
-                <span className="control-label">Quantity</span>
-                <span className="control-val">{(particleCount / 1000).toFixed(1)}k</span>
+          <section className={`control-group ${collapsedCards['card-density'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-density')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-density'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Layers size={14} />
+                  <span>Particle Density</span>
+                </div>
               </div>
-              <input 
-                type="range" min="5000" max="200000" step="5000" 
-                value={particleCount} 
-                onChange={(e) => setParticleCount(parseInt(e.target.value))} 
-              />
+              <span className="card-collapsed-summary">{(particleCount / 1000).toFixed(1)}k</span>
             </div>
+
+            {!collapsedCards['card-density'] && (
+              <div className="card-body">
+                <div className="control-item">
+                  <div className="control-header">
+                    <span className="control-label">Quantity</span>
+                    <span className="control-val">{(particleCount / 1000).toFixed(1)}k</span>
+                  </div>
+                  <input 
+                    type="range" min="5000" max="200000" step="5000" 
+                    value={particleCount} 
+                    onChange={(e) => setParticleCount(parseInt(e.target.value))} 
+                  />
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Board Size / Scale */}
-          <section className="control-group">
-            <div className="group-title">
-              <Scaling size={14} />
-              <span>Board Size</span>
-            </div>
-            <div className="control-item">
-              <div className="control-header">
-                <span className="control-label">Scale</span>
-                <span className="control-val">{Math.round(plateScale * 100)}%</span>
+          <section className={`control-group ${collapsedCards['card-board'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-board')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-board'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Scaling size={14} />
+                  <span>Board Size</span>
+                </div>
               </div>
-              <input 
-                type="range" 
-                min="0.5" 
-                max="1.5" 
-                step="0.05" 
-                value={plateScale} 
-                onChange={(e) => setPlateScale(parseFloat(e.target.value))} 
-              />
+              <span className="card-collapsed-summary">{Math.round(plateScale * 100)}%</span>
             </div>
-            <div className="size-presets-row">
-              {[
-                { label: '70%', val: 0.7 },
-                { label: 'Default', val: 1.0 },
-                { label: '125%', val: 1.25 },
-                { label: '150%', val: 1.5 },
-              ].map((preset) => (
-                <button
-                  key={preset.val}
-                  onClick={() => setPlateScale(preset.val)}
-                  className={`preset-pill-btn ${plateScale === preset.val ? 'active' : ''}`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
+
+            {!collapsedCards['card-board'] && (
+              <div className="card-body">
+                <div className="control-item">
+                  <div className="control-header">
+                    <span className="control-label">Scale</span>
+                    <span className="control-val">{Math.round(plateScale * 100)}%</span>
+                  </div>
+                  <input 
+                    type="range" 
+                    min="0.5" 
+                    max="1.5" 
+                    step="0.05" 
+                    value={plateScale} 
+                    onChange={(e) => setPlateScale(parseFloat(e.target.value))} 
+                  />
+                </div>
+                <div className="size-presets-row">
+                  {[
+                    { label: '70%', val: 0.7 },
+                    { label: 'Default', val: 1.0 },
+                    { label: '125%', val: 1.25 },
+                    { label: '150%', val: 1.5 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.val}
+                      onClick={() => setPlateScale(preset.val)}
+                      className={`preset-pill-btn ${plateScale === preset.val ? 'active' : ''}`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Rhythmic Pulse Card */}
-          <section className={`pulse-card ${isPulsing ? 'active' : ''}`}>
-            <div className="control-header">
-              <div className="group-title" style={{ margin: 0, color: isPulsing ? '#ff7700' : undefined }}>
-                <Activity size={14} className={isPulsing ? 'animate-pulse' : ''} />
-                <span>Rhythmic Pulse</span>
+          <section className={`pulse-card ${isPulsing ? 'active' : ''} ${collapsedCards['card-pulse'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-pulse')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-pulse'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0, color: isPulsing ? '#ff7700' : undefined }}>
+                  <Activity size={14} className={isPulsing ? 'animate-pulse' : ''} />
+                  <span>Rhythmic Pulse</span>
+                </div>
               </div>
               <button 
-                onClick={() => setIsPulsing(!isPulsing)}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setIsPulsing(!isPulsing)
+                }}
                 className={`toggle-badge ${isPulsing ? 'active' : ''}`}
                 style={{
+                  fontSize: '0.58rem',
                   background: isPulsing ? '#ff7700' : undefined,
                   color: isPulsing ? '#000000' : undefined,
                   borderColor: isPulsing ? '#ff7700' : undefined
                 }}
               >
-                {isPulsing ? 'PULSE ON' : 'PULSE OFF'}
+                {isPulsing ? `${pulseTempoBpm} BPM` : 'PULSE OFF'}
               </button>
             </div>
 
-            {/* Manual Trigger Button */}
-            <button 
-              onClick={() => setManualPulseTrigger(Date.now())}
-              className="pulse-trigger-btn"
-              title="Scatter particles now (exact dispersion effect)"
-            >
-              <Sparkles size={14} />
-              <span>PULSE NOW</span>
-            </button>
-
-            {/* Tempo Slider */}
-            <div className="control-item" style={{ marginTop: '0.2rem' }}>
-              <div className="control-header">
-                <span className="control-label">Pulse Tempo</span>
-                <span className="tempo-indicator">
-                  {isPulsing && <span className="tempo-dot animate-pulse" />}
-                  <span>{pulseTempoBpm} BPM ({(60 / pulseTempoBpm).toFixed(2)}s)</span>
-                </span>
-              </div>
-              <input 
-                type="range" min="20" max="360" step="5"
-                value={pulseTempoBpm}
-                onChange={(e) => setPulseTempoBpm(parseInt(e.target.value))}
-              />
-            </div>
-
-            {/* Tempo Presets */}
-            <div className="preset-grid">
-              {[60, 180, 360].map((bpm) => (
+            {!collapsedCards['card-pulse'] && (
+              <div className="card-body">
+                {/* Manual Trigger Button */}
                 <button 
-                  key={bpm}
-                  onClick={() => setPulseTempoBpm(bpm)}
-                  className={`preset-btn ${pulseTempoBpm === bpm ? 'active' : ''}`}
-                  style={{
-                    borderColor: pulseTempoBpm === bpm ? '#ff7700' : undefined,
-                    background: pulseTempoBpm === bpm ? '#ff7700' : undefined,
-                    color: pulseTempoBpm === bpm ? '#000000' : undefined
-                  }}
+                  onClick={() => setManualPulseTrigger(Date.now())}
+                  className="pulse-trigger-btn"
+                  title="Scatter particles now (exact dispersion effect)"
                 >
-                  {bpm} BPM
+                  <Sparkles size={14} />
+                  <span>PULSE NOW</span>
                 </button>
-              ))}
-            </div>
+
+                {/* Tempo Slider */}
+                <div className="control-item" style={{ marginTop: '0.2rem' }}>
+                  <div className="control-header">
+                    <span className="control-label">Pulse Tempo</span>
+                    <span className="tempo-indicator">
+                      {isPulsing && <span className="tempo-dot animate-pulse" />}
+                      <span>{pulseTempoBpm} BPM ({(60 / pulseTempoBpm).toFixed(2)}s)</span>
+                    </span>
+                  </div>
+                  <input 
+                    type="range" min="20" max="360" step="5"
+                    value={pulseTempoBpm}
+                    onChange={(e) => setPulseTempoBpm(parseInt(e.target.value))}
+                  />
+                </div>
+
+                {/* Tempo Presets */}
+                <div className="preset-grid">
+                  {[60, 180, 360].map((bpm) => (
+                    <button 
+                      key={bpm}
+                      onClick={() => setPulseTempoBpm(bpm)}
+                      className={`preset-btn ${pulseTempoBpm === bpm ? 'active' : ''}`}
+                      style={{
+                        borderColor: pulseTempoBpm === bpm ? '#ff7700' : undefined,
+                        background: pulseTempoBpm === bpm ? '#ff7700' : undefined,
+                        color: pulseTempoBpm === bpm ? '#000000' : undefined
+                      }}
+                    >
+                      {bpm} BPM
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Saved Patterns / Favorites Section */}
-          <section className="control-group">
-            <div className="group-title">
-              <Bookmark size={14} />
-              <span>Favorite Patterns</span>
+          <section className={`control-group ${collapsedCards['card-presets'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-presets')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-presets'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Bookmark size={14} />
+                  <span>Favorite Patterns</span>
+                </div>
+              </div>
+              <span className="card-collapsed-summary">{savedPresets.length} Saved</span>
             </div>
 
-            <button 
-              onClick={handleSavePreset}
-              className="save-pattern-btn"
-              title="Save current frequency and pattern parameters"
-            >
-              <Star size={14} fill="currentColor" />
-              <span>Save Current Pattern</span>
-            </button>
+            {!collapsedCards['card-presets'] && (
+              <div className="card-body">
+                <button 
+                  onClick={handleSavePreset}
+                  className="save-pattern-btn"
+                  title="Save current frequency and pattern parameters"
+                >
+                  <Star size={14} fill="currentColor" />
+                  <span>Save Current Pattern</span>
+                </button>
 
-            <div className="saved-presets-list custom-scrollbar">
-              {savedPresets.length === 0 ? (
-                <div className="empty-presets-note">No saved patterns yet.</div>
-              ) : (
-                savedPresets.map((preset) => {
-                  const presetFreq = Math.floor(preset.baseFrequency * Math.sqrt(preset.n * preset.n + preset.m * preset.m))
-                  const isActive = preset.n === n && preset.m === m && preset.baseFrequency === baseFrequency && preset.particleColor === particleColor
+                <div className="saved-presets-list custom-scrollbar">
+                  {savedPresets.length === 0 ? (
+                    <div className="empty-presets-note">No saved patterns yet.</div>
+                  ) : (
+                    savedPresets.map((preset) => {
+                      const presetFreq = Math.floor(preset.baseFrequency * Math.sqrt(preset.n * preset.n + preset.m * preset.m))
+                      const isActive = preset.n === n && preset.m === m && preset.baseFrequency === baseFrequency && preset.particleColor === particleColor
 
-                  return (
-                    <div 
-                      key={preset.id}
-                      onClick={() => handleLoadPreset(preset)}
-                      className={`saved-preset-card ${isActive ? 'active' : ''}`}
-                      title="Click to load this pattern"
-                    >
-                      <div className="preset-info-left">
-                        <span 
-                          className="preset-color-indicator" 
-                          style={{ backgroundColor: preset.particleColor, boxShadow: `0 0 6px ${preset.particleColor}` }} 
-                        />
-                        <div className="preset-text-meta">
-                          <span className="preset-title">{preset.name}</span>
-                          <span className="preset-params">N={preset.n} M={preset.m} • {presetFreq}Hz</span>
+                      return (
+                        <div 
+                          key={preset.id}
+                          onClick={() => handleLoadPreset(preset)}
+                          className={`saved-preset-card ${isActive ? 'active' : ''}`}
+                          title="Click to load this pattern"
+                        >
+                          <div className="preset-info-left">
+                            <span 
+                              className="preset-color-indicator" 
+                              style={{ backgroundColor: preset.particleColor, boxShadow: `0 0 6px ${preset.particleColor}` }} 
+                            />
+                            <div className="preset-text-meta">
+                              <span className="preset-title">{preset.name}</span>
+                              <span className="preset-params">N={preset.n} M={preset.m} • {presetFreq}Hz</span>
+                            </div>
+                          </div>
+
+                          <button 
+                            onClick={(e) => handleDeletePreset(preset.id, e)}
+                            className="delete-preset-btn"
+                            title="Delete preset"
+                          >
+                            <Trash2 size={13} />
+                          </button>
                         </div>
-                      </div>
-
-                      <button 
-                        onClick={(e) => handleDeletePreset(preset.id, e)}
-                        className="delete-preset-btn"
-                        title="Delete preset"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  )
-                })
-              )}
-            </div>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Plate Motion / Rotation Mode */}
-          <section className="control-group">
-            <div className="control-header">
-              <div className="group-title" style={{ margin: 0 }}>
-                <RotateCw size={14} className={isRotating ? 'animate-spin-slow' : ''} />
-                <span>Plate Motion</span>
+          <section className={`control-group ${collapsedCards['card-motion'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-motion')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-motion'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <RotateCw size={14} className={isRotating ? 'animate-spin-slow' : ''} />
+                  <span>Plate Motion</span>
+                </div>
               </div>
               <button 
-                onClick={() => setIsRotating(!isRotating)}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setIsRotating(!isRotating)
+                }}
                 className={`toggle-badge ${isRotating ? 'active' : ''}`}
+                style={{ fontSize: '0.58rem' }}
                 title={isRotating ? "Click to Keep Centered (No Rotation)" : "Click to Enable Slow Rotation"}
               >
-                {isRotating ? 'SLOW ROTATE' : 'CENTERED (STATIC)'}
+                {isRotating ? 'SLOW ROTATE' : 'CENTERED'}
               </button>
             </div>
           </section>
 
           {/* Volume Section */}
-          <section className="control-group">
-            <div className="control-header">
-              <div className="group-title" style={{ margin: 0 }}>
-                <Volume2 size={14} />
-                <span>Master Volume</span>
+          <section className={`control-group ${collapsedCards['card-volume'] ? 'is-collapsed' : ''}`}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-volume')}>
+              <div className="card-header-left">
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-volume'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Volume2 size={14} />
+                  <span>Master Volume</span>
+                </div>
               </div>
-              <button 
-                onClick={() => setIsAudioEnabled(!isAudioEnabled)}
-                className={`toggle-badge ${isAudioEnabled ? 'active' : ''}`}
-              >
-                {isAudioEnabled ? 'AUDIO ON' : 'AUDIO OFF'}
-              </button>
+              <span className="card-collapsed-summary" style={{ color: isAudioEnabled ? '#00f3ff' : 'var(--text-dim)' }}>
+                {isAudioEnabled ? `${Math.round(volume * 200)}%` : 'OFF'}
+              </span>
             </div>
-            <input 
-              type="range" min="0" max="0.5" step="0.01" 
-              value={volume} 
-              onChange={(e) => setVolume(parseFloat(e.target.value))} 
-              disabled={!isAudioEnabled}
-              style={{ opacity: isAudioEnabled ? 1 : 0.4 }}
-            />
+
+            {!collapsedCards['card-volume'] && (
+              <div className="card-body">
+                <div className="control-header">
+                  <span className="control-label">Audio Engine Tone</span>
+                  <button 
+                    onClick={() => setIsAudioEnabled(!isAudioEnabled)}
+                    className={`toggle-badge ${isAudioEnabled ? 'active' : ''}`}
+                  >
+                    {isAudioEnabled ? 'AUDIO ON' : 'AUDIO OFF'}
+                  </button>
+                </div>
+                <input 
+                  type="range" min="0" max="0.5" step="0.01" 
+                  value={volume} 
+                  onChange={(e) => setVolume(parseFloat(e.target.value))} 
+                  disabled={!isAudioEnabled}
+                  style={{ opacity: isAudioEnabled ? 1 : 0.4 }}
+                />
+              </div>
+            )}
           </section>
         </div>
 

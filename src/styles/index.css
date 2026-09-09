@@ -1895,3 +1895,138 @@ input[type="range"]:hover::-webkit-slider-thumb {
   box-shadow: 0 0 10px rgba(0, 243, 255, 0.25);
 }
 
+/* ==========================================================================
+   Collapsible Card System for Panel Sections
+   ========================================================================== */
+
+.stat-card,
+.media-card,
+.mic-card,
+.yt-url-card,
+.export-card,
+.pulse-card,
+.control-group {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 16px;
+  padding: 1rem;
+  transition: padding 0.25s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.stat-card.is-collapsed,
+.media-card.is-collapsed,
+.mic-card.is-collapsed,
+.yt-url-card.is-collapsed,
+.export-card.is-collapsed,
+.pulse-card.is-collapsed,
+.control-group.is-collapsed {
+  padding: 0.65rem 0.9rem !important;
+  gap: 0 !important;
+  background: rgba(255, 255, 255, 0.02) !important;
+  border-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+.stat-card.is-collapsed:hover,
+.media-card.is-collapsed:hover,
+.mic-card.is-collapsed:hover,
+.yt-url-card.is-collapsed:hover,
+.export-card.is-collapsed:hover,
+.pulse-card.is-collapsed:hover,
+.control-group.is-collapsed:hover {
+  background: rgba(255, 255, 255, 0.045) !important;
+  border-color: rgba(0, 243, 255, 0.25) !important;
+}
+
+.collapsible-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  width: 100%;
+  gap: 0.5rem;
+}
+
+.collapsible-card-header:hover {
+  opacity: 0.88;
+}
+
+.card-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.card-chevron {
+  color: var(--text-dim);
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.card-chevron.collapsed {
+  transform: rotate(-90deg);
+}
+
+.collapsible-card-header:hover .card-chevron {
+  color: #00f3ff;
+}
+
+.card-collapsed-summary {
+  font-size: 0.65rem;
+  color: #00f3ff;
+  font-weight: 600;
+  background: rgba(0, 243, 255, 0.08);
+  border: 1px solid rgba(0, 243, 255, 0.2);
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.card-body {
+  margin-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  animation: fadeInFast 0.2s ease-out;
+}
+
+@keyframes fadeInFast {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Quick collapse-all / expand-all toolbar in panel headers */
+.panel-sub-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.2rem;
+  margin-top: -0.5rem;
+  margin-bottom: -0.25rem;
+}
+
+.panel-sub-link {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 0.65rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+}
+
+.panel-sub-link:hover {
+  color: #00f3ff;
+  background: rgba(0, 243, 255, 0.08);
+}
+
+
