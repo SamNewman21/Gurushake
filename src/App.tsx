@@ -924,16 +924,19 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-freq')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('left', 'card-freq')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-freq'] ? 'collapsed' : ''}`} />
-                <span className="stat-label" style={{ margin: 0 }}>Resonant Frequency</span>
+                <span className="card-title-text">
+                  <Activity size={13} style={{ color: '#00f3ff' }} />
+                  <span>Resonant Frequency</span>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-freq', index, total)}
                 {collapsedCards['card-freq'] ? (
                   <span className="card-collapsed-summary">{resonantFrequency} Hz</span>
                 ) : (
                   <span className="control-label" style={{ fontSize: '0.6rem', color: '#00f3ff' }}>Editable</span>
                 )}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-freq'] ? 'collapsed' : ''}`} />
               </div>
             </div>
             
@@ -982,19 +985,19 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-media')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('left', 'card-media')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-media'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0, color: isMediaActive ? '#a855f7' : undefined }}>
+                <span className="card-title-text" style={{ color: isMediaActive ? '#a855f7' : undefined }}>
                   {isVideoFile ? <Video size={14} /> : <Music size={14} />}
                   <span>{isVideoFile ? 'Synced Video Visualizer' : 'Audio / Video Visualizer'}</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-media', index, total)}
                 {isMediaActive && (
                   <span className="toggle-badge active" style={{ fontSize: '0.58rem', background: '#a855f7', borderColor: '#a855f7', color: '#fff' }}>
                     {isMediaPlaying ? 'PLAYING' : 'LOADED'}
                   </span>
                 )}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-media'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
@@ -1107,19 +1110,19 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-mic')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('left', 'card-mic')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-mic'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0, color: isMicEnabled ? '#00f3ff' : undefined }}>
+                <span className="card-title-text" style={{ color: isMicEnabled ? '#00f3ff' : undefined }}>
                   <Radio size={14} className={isMicEnabled ? 'animate-pulse' : ''} />
                   <span>Live Microphone Input</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-mic', index, total)}
                 {isMicEnabled && (
                   <span className="toggle-badge active" style={{ fontSize: '0.58rem' }}>
                     {detectedMicFreq > 0 ? `${detectedMicFreq} Hz` : 'ON'}
                   </span>
                 )}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-mic'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
@@ -1158,19 +1161,19 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-yt')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('left', 'card-yt')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-yt'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0, color: '#ff0000' }}>
-                  <Youtube size={15} />
+                <span className="card-title-text" style={{ color: '#ff0000' }}>
+                  <Youtube size={14} />
                   <span>YouTube URL Visualizer</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-yt', index, total)}
                 {youtubeVideoId && (
                   <span className="toggle-badge active" style={{ background: '#ff0000', borderColor: '#ff0000', color: '#ffffff', fontSize: '0.58rem' }}>
                     ACTIVE
                   </span>
                 )}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-yt'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
@@ -1276,17 +1279,17 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-export')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('left', 'card-export')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-export'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0, color: isRecording ? '#ef4444' : '#00f3ff' }}>
+                <span className="card-title-text" style={{ color: isRecording ? '#ef4444' : '#00f3ff' }}>
                   <Video size={14} className={isRecording ? 'animate-pulse' : ''} />
                   <span>HD Video Export</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-export', index, total)}
                 <span className="control-label" style={{ fontSize: '0.62rem', color: '#00f3ff', fontWeight: 700 }}>
                   {isRecording ? `REC ${formatTime(recordingSeconds)}` : `${recordQuality.toUpperCase()} • 60 FPS`}
                 </span>
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-export'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
@@ -1454,15 +1457,15 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-tone')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('left', 'card-tone')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-tone'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
+                <span className="card-title-text">
                   <Zap size={14} />
                   <span>Base Tone Tuning</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-tone', index, total)}
                 <span className="card-collapsed-summary">{baseFrequency} Hz</span>
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-tone'] ? 'collapsed' : ''}`} />
               </div>
             </div>
             
@@ -1507,15 +1510,15 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-modes')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('left', 'card-modes')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-modes'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
+                <span className="card-title-text">
                   <Sliders size={14} />
                   <span>Resonant Modes</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-modes', index, total)}
                 <span className="card-collapsed-summary">({n}, {m})</span>
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-modes'] ? 'collapsed' : ''}`} />
               </div>
             </div>
             
@@ -1574,24 +1577,24 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-color')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('right', 'card-color')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-color'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
+                <span className="card-title-text">
                   <Palette size={14} />
                   <span>Particle Color</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-color', index, total)}
                 <span 
                   style={{ 
-                    width: 14, 
-                    height: 14, 
+                    width: 13, 
+                    height: 13, 
                     borderRadius: '50%', 
                     backgroundColor: particleColor, 
                     boxShadow: `0 0 6px ${particleColor}`,
                     display: 'inline-block'
                   }} 
                 />
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-color'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
@@ -1634,15 +1637,15 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-density')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('right', 'card-density')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-density'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
+                <span className="card-title-text">
                   <Layers size={14} />
                   <span>Particle Density</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-density', index, total)}
                 <span className="card-collapsed-summary">{(particleCount / 1000).toFixed(1)}k</span>
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-density'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
@@ -1675,15 +1678,15 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-board')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('right', 'card-board')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-board'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
+                <span className="card-title-text">
                   <Scaling size={14} />
                   <span>Board Size</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-board', index, total)}
                 <span className="card-collapsed-summary">{Math.round(plateScale * 100)}%</span>
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-board'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
@@ -1735,13 +1738,12 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-pulse')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('right', 'card-pulse')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-pulse'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0, color: isPulsing ? '#ff7700' : undefined }}>
+                <span className="card-title-text" style={{ color: isPulsing ? '#ff7700' : undefined }}>
                   <Activity size={14} className={isPulsing ? 'animate-pulse' : ''} />
                   <span>Rhythmic Pulse</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-pulse', index, total)}
                 <button 
                   onClick={(e) => {
@@ -1756,8 +1758,9 @@ function App() {
                     borderColor: isPulsing ? '#ff7700' : undefined
                   }}
                 >
-                  {isPulsing ? `${pulseTempoBpm} BPM` : 'PULSE OFF'}
+                  {isPulsing ? `${pulseTempoBpm} BPM` : 'OFF'}
                 </button>
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-pulse'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
@@ -1822,15 +1825,15 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-presets')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('right', 'card-presets')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-presets'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
+                <span className="card-title-text">
                   <Bookmark size={14} />
                   <span>Favorite Patterns</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-presets', index, total)}
                 <span className="card-collapsed-summary">{savedPresets.length} Saved</span>
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-presets'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
@@ -1899,13 +1902,12 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-motion')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('right', 'card-motion')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-motion'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
+                <span className="card-title-text">
                   <RotateCw size={14} className={isRotating ? 'animate-spin-slow' : ''} />
                   <span>Plate Motion</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-motion', index, total)}
                 <button 
                   onClick={(e) => {
@@ -1918,6 +1920,7 @@ function App() {
                 >
                   {isRotating ? 'SLOW ROTATE' : 'CENTERED'}
                 </button>
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-motion'] ? 'collapsed' : ''}`} />
               </div>
             </div>
           </section>
@@ -1934,17 +1937,17 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-volume')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('right', 'card-volume')}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-volume'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
+                <span className="card-title-text">
                   <Volume2 size={14} />
                   <span>Master Volume</span>
-                </div>
+                </span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-volume', index, total)}
                 <span className="card-collapsed-summary" style={{ color: isAudioEnabled ? '#00f3ff' : 'var(--text-dim)' }}>
                   {isAudioEnabled ? `${Math.round(volume * 200)}%` : 'OFF'}
                 </span>
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-volume'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
@@ -2046,13 +2049,12 @@ function App() {
               </button>
             </div>
           </div>
-          <div className="brand-subtitle">
-            <span className="pulse-dot" />
-            <span>Cymatics Engine v1.0</span>
-          </div>
 
           <div className="panel-sub-bar">
-            <span className="control-label" style={{ fontSize: '0.62rem' }}>Tools & Inputs</span>
+            <div className="brand-subtitle">
+              <span className="pulse-dot" />
+              <span>Cymatics Engine</span>
+            </div>
             <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
               <button 
                 onClick={() => toggleAllInPanel('left', false)} 
@@ -2230,54 +2232,56 @@ function App() {
       {/* RIGHT PANEL: Appearance, Saved Presets & Volume */}
       <aside className={`side-panel right-panel animate-fade-in ${!isPanelsSwapped ? 'docked-right' : 'docked-left'} ${isRightCollapsed ? 'collapsed' : ''}`}>
         <div className="right-panel-header">
-          <div className="right-panel-title">
-            <Sliders size={14} className="title-icon" />
-            <span>ENGINE CONTROLS</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+            <div className="right-panel-title">
+              <Sliders size={13} className="title-icon" />
+              <span>ENGINE CONTROLS</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <button
+                onClick={toggleSwapSides}
+                className="panel-swap-btn"
+                title={isPanelsSwapped ? "Dock this panel on the Right" : "Dock this panel on the Left"}
+              >
+                <ArrowLeftRight size={13} />
+              </button>
+              <button
+                onClick={() => setIsRightCollapsed(true)}
+                className="panel-collapse-btn"
+                title={isPanelsSwapped ? "Collapse Left Panel (Hotkey: ])" : "Collapse Right Panel (Hotkey: ])"}
+              >
+                {isPanelsSwapped ? <PanelLeftClose size={15} /> : <PanelRightClose size={15} />}
+              </button>
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-            <button
-              onClick={toggleSwapSides}
-              className="panel-swap-btn"
-              title={isPanelsSwapped ? "Dock this panel on the Right" : "Dock this panel on the Left"}
-            >
-              <ArrowLeftRight size={13} />
-            </button>
-            <button
-              onClick={() => setIsRightCollapsed(true)}
-              className="panel-collapse-btn"
-              title={isPanelsSwapped ? "Collapse Left Panel (Hotkey: ])" : "Collapse Right Panel (Hotkey: ])"}
-            >
-              {isPanelsSwapped ? <PanelLeftClose size={15} /> : <PanelRightClose size={15} />}
-            </button>
-          </div>
-        </div>
 
-        <div className="panel-sub-bar" style={{ marginTop: '0.4rem', marginBottom: '0.2rem' }}>
-          <span className="control-label" style={{ fontSize: '0.62rem' }}>Controls & Tuning</span>
-          <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
-            <button 
-              onClick={() => toggleAllInPanel('right', false)} 
-              className="panel-sub-link"
-              title="Expand all sections in Right Panel"
-            >
-              Expand
-            </button>
-            <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
-            <button 
-              onClick={() => toggleAllInPanel('right', true)} 
-              className="panel-sub-link"
-              title="Collapse all sections in Right Panel"
-            >
-              Collapse
-            </button>
-            <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
-            <button 
-              onClick={() => resetCardOrder('right')} 
-              className="panel-sub-link"
-              title="Reset card order to default"
-            >
-              Reset
-            </button>
+          <div className="panel-sub-bar">
+            <span className="control-label" style={{ fontSize: '0.62rem' }}>Controls & Tuning</span>
+            <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
+              <button 
+                onClick={() => toggleAllInPanel('right', false)} 
+                className="panel-sub-link"
+                title="Expand all sections in Right Panel"
+              >
+                Expand
+              </button>
+              <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
+              <button 
+                onClick={() => toggleAllInPanel('right', true)} 
+                className="panel-sub-link"
+                title="Collapse all sections in Right Panel"
+              >
+                Collapse
+              </button>
+              <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
+              <button 
+                onClick={() => resetCardOrder('right')} 
+                className="panel-sub-link"
+                title="Reset card order to default"
+              >
+                Reset
+              </button>
+            </div>
           </div>
         </div>
 
