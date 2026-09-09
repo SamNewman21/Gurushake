@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -244,6 +244,7 @@ function App() {
       'card-board': false,
       'card-pulse': false,
       'card-presets': false,
+      'card-motion': false,
       'card-volume': false,
     }
   })
@@ -263,7 +264,7 @@ function App() {
       const next = { ...prev }
       const keys = panel === 'left' 
         ? ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-export', 'card-tone', 'card-modes']
-        : ['card-color', 'card-density', 'card-board', 'card-pulse', 'card-presets', 'card-volume']
+        : ['card-color', 'card-density', 'card-board', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
       keys.forEach((k) => {
         next[k] = collapse
       })
@@ -273,6 +274,168 @@ function App() {
       return next
     })
   }
+
+  // Panel placement / Swapped sides state with localStorage persistence
+  const [isPanelsSwapped, setIsPanelsSwapped] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gurushake_panels_swapped') === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  const toggleSwapSides = () => {
+    setIsPanelsSwapped((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('gurushake_panels_swapped', next ? 'true' : 'false')
+      } catch {}
+      return next
+    })
+  }
+
+  // Card Order state with localStorage persistence
+  const DEFAULT_LEFT_CARDS = ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-export', 'card-tone', 'card-modes']
+  const DEFAULT_RIGHT_CARDS = ['card-color', 'card-density', 'card-board', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
+
+  const [leftCardOrder, setLeftCardOrder] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('gurushake_left_card_order')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const existing = new Set(parsed)
+          const missing = DEFAULT_LEFT_CARDS.filter((c) => !existing.has(c))
+          return [...parsed.filter((c) => DEFAULT_LEFT_CARDS.includes(c)), ...missing]
+        }
+      }
+    } catch {}
+    return DEFAULT_LEFT_CARDS
+  })
+
+  const [rightCardOrder, setRightCardOrder] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('gurushake_right_card_order')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const existing = new Set(parsed)
+          const missing = DEFAULT_RIGHT_CARDS.filter((c) => !existing.has(c))
+          return [...parsed.filter((c) => DEFAULT_RIGHT_CARDS.includes(c)), ...missing]
+        }
+      }
+    } catch {}
+    return DEFAULT_RIGHT_CARDS
+  })
+
+  // Card drag and drop state
+  const [draggedCard, setDraggedCard] = useState<{ panel: 'left' | 'right'; id: string } | null>(null)
+  const [dragOverCardId, setDragOverCardId] = useState<string | null>(null)
+
+  const handleCardDragStart = (panel: 'left' | 'right', id: string, e: React.DragEvent) => {
+    e.stopPropagation()
+    setDraggedCard({ panel, id })
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', id)
+  }
+
+  const handleCardDragOver = (id: string, e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    e.dataTransfer.dropEffect = 'move'
+    if (dragOverCardId !== id) {
+      setDragOverCardId(id)
+    }
+  }
+
+  const handleCardDrop = (panel: 'left' | 'right', targetId: string, e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setDragOverCardId(null)
+    if (!draggedCard || draggedCard.panel !== panel || draggedCard.id === targetId) {
+      return
+    }
+    const order = panel === 'left' ? [...leftCardOrder] : [...rightCardOrder]
+    const fromIdx = order.indexOf(draggedCard.id)
+    const toIdx = order.indexOf(targetId)
+    if (fromIdx === -1 || toIdx === -1) return
+
+    order.splice(fromIdx, 1)
+    order.splice(toIdx, 0, draggedCard.id)
+
+    if (panel === 'left') {
+      setLeftCardOrder(order)
+      try { localStorage.setItem('gurushake_left_card_order', JSON.stringify(order)) } catch {}
+    } else {
+      setRightCardOrder(order)
+      try { localStorage.setItem('gurushake_right_card_order', JSON.stringify(order)) } catch {}
+    }
+    setDraggedCard(null)
+  }
+
+  const moveCard = (panel: 'left' | 'right', id: string, direction: 'up' | 'down') => {
+    const order = panel === 'left' ? [...leftCardOrder] : [...rightCardOrder]
+    const idx = order.indexOf(id)
+    if (idx === -1) return
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1
+    if (targetIdx < 0 || targetIdx >= order.length) return
+
+    const [item] = order.splice(idx, 1)
+    order.splice(targetIdx, 0, item)
+
+    if (panel === 'left') {
+      setLeftCardOrder(order)
+      try { localStorage.setItem('gurushake_left_card_order', JSON.stringify(order)) } catch {}
+    } else {
+      setRightCardOrder(order)
+      try { localStorage.setItem('gurushake_right_card_order', JSON.stringify(order)) } catch {}
+    }
+  }
+
+  const resetCardOrder = (panel: 'left' | 'right') => {
+    if (panel === 'left') {
+      setLeftCardOrder(DEFAULT_LEFT_CARDS)
+      try { localStorage.setItem('gurushake_left_card_order', JSON.stringify(DEFAULT_LEFT_CARDS)) } catch {}
+    } else {
+      setRightCardOrder(DEFAULT_RIGHT_CARDS)
+      try { localStorage.setItem('gurushake_right_card_order', JSON.stringify(DEFAULT_RIGHT_CARDS)) } catch {}
+    }
+  }
+
+  const renderCardReorderHandle = (panel: 'left' | 'right', cardId: string) => (
+    <div 
+      className="card-drag-handle" 
+      draggable 
+      onDragStart={(e) => handleCardDragStart(panel, cardId, e)}
+      title="Drag to reorder card"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <GripVertical size={13} />
+    </div>
+  )
+
+  const renderCardReorderButtons = (panel: 'left' | 'right', cardId: string, index: number, total: number) => (
+    <div className="card-reorder-actions" onClick={(e) => e.stopPropagation()}>
+      <button 
+        type="button"
+        className="card-reorder-btn" 
+        title="Move card up"
+        disabled={index === 0}
+        onClick={() => moveCard(panel, cardId, 'up')}
+      >
+        <ChevronUp size={11} />
+      </button>
+      <button 
+        type="button"
+        className="card-reorder-btn" 
+        title="Move card down"
+        disabled={index === total - 1}
+        onClick={() => moveCard(panel, cardId, 'down')}
+      >
+        <ChevronDown size={11} />
+      </button>
+    </div>
+  )
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const stageVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -747,105 +910,25 @@ function App() {
 
   const inputValue = freqInputStr !== '' ? freqInputStr : (baseFrequency === 0 ? '' : resonantFrequency)
 
-  return (
-    <main 
-      className="app-container"
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
-      {showWelcome && (
-        <WelcomePage 
-          onEnter={handleEnterFromWelcome}
-          skipOnStartup={skipWelcomeOnStartup}
-          onToggleSkipOnStartup={handleToggleSkipWelcome}
-        />
-      )}
-
-      {/* Floating Expand Tabs when panels are collapsed */}
-      {isLeftCollapsed && (
-        <button
-          onClick={() => setIsLeftCollapsed(false)}
-          className="floating-expand-tab left animate-fade-in"
-          title="Expand Left Panel (Hotkey: [)"
-        >
-          <PanelLeftOpen size={15} />
-          <span className="expand-tab-label">Frequency & Audio</span>
-          <span className="expand-tab-shortcut">[</span>
-        </button>
-      )}
-
-      {isRightCollapsed && (
-        <button
-          onClick={() => setIsRightCollapsed(false)}
-          className="floating-expand-tab right animate-fade-in"
-          title="Expand Right Panel (Hotkey: ])"
-        >
-          <span className="expand-tab-shortcut">]</span>
-          <span className="expand-tab-label">Controls</span>
-          <PanelRightOpen size={15} />
-        </button>
-      )}
-
-      {/* LEFT PANEL: Frequency, Microphone & Media Visualizer */}
-      <aside className={`side-panel left-panel animate-fade-in ${isLeftCollapsed ? 'collapsed' : ''}`}>
-        <div className="brand-header">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-            <h1 className="brand-title">GURUSHAKE</h1>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <button 
-                onClick={() => setShowWelcome(true)} 
-                className="brand-welcome-btn"
-                title="Open Welcome & Quick Guide"
-              >
-                <Sparkles size={11} />
-                <span>Guide</span>
-              </button>
-              <button
-                onClick={() => setIsLeftCollapsed(true)}
-                className="panel-collapse-btn"
-                title="Collapse Left Panel (Hotkey: [)"
-              >
-                <PanelLeftClose size={15} />
-              </button>
-            </div>
-          </div>
-          <div className="brand-subtitle">
-            <span className="pulse-dot" />
-            <span>Cymatics Engine v1.0</span>
-          </div>
-
-          <div className="panel-sub-bar">
-            <span className="control-label" style={{ fontSize: '0.62rem' }}>Tools & Inputs</span>
-            <div style={{ display: 'flex', gap: '0.3rem' }}>
-              <button 
-                onClick={() => toggleAllInPanel('left', false)} 
-                className="panel-sub-link"
-                title="Expand all cards in Left Panel"
-              >
-                Expand All
-              </button>
-              <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
-              <button 
-                onClick={() => toggleAllInPanel('left', true)} 
-                className="panel-sub-link"
-                title="Collapse all cards in Left Panel"
-              >
-                Collapse All
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="panel-content custom-scrollbar">
-          {/* Editable Resonant Frequency Card */}
-          <section className={`stat-card ${collapsedCards['card-freq'] ? 'is-collapsed' : ''}`}>
+  const renderLeftCard = (cardId: string, index: number) => {
+    const total = leftCardOrder.length
+    switch (cardId) {
+      case 'card-freq':
+        return (
+          <section 
+            key="card-freq"
+            className={`stat-card ${collapsedCards['card-freq'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-freq' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-freq', e)}
+            onDrop={(e) => handleCardDrop('left', 'card-freq', e)}
+          >
             <div className="collapsible-card-header" onClick={() => toggleCard('card-freq')}>
               <div className="card-header-left">
+                {renderCardReorderHandle('left', 'card-freq')}
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-freq'] ? 'collapsed' : ''}`} />
                 <span className="stat-label" style={{ margin: 0 }}>Resonant Frequency</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('left', 'card-freq', index, total)}
                 {collapsedCards['card-freq'] ? (
                   <span className="card-collapsed-summary">{resonantFrequency} Hz</span>
                 ) : (
@@ -886,22 +969,33 @@ function App() {
               </div>
             )}
           </section>
+        )
 
-          {/* Media File Input Visualizer Card */}
-          <section className={`media-card ${isMediaActive ? 'active' : ''} ${collapsedCards['card-media'] ? 'is-collapsed' : ''}`}>
+      case 'card-media':
+        return (
+          <section 
+            key="card-media"
+            className={`media-card ${isMediaActive ? 'active' : ''} ${collapsedCards['card-media'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-media' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-media', e)}
+            onDrop={(e) => handleCardDrop('left', 'card-media', e)}
+          >
             <div className="collapsible-card-header" onClick={() => toggleCard('card-media')}>
               <div className="card-header-left">
+                {renderCardReorderHandle('left', 'card-media')}
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-media'] ? 'collapsed' : ''}`} />
                 <div className="group-title" style={{ margin: 0, color: isMediaActive ? '#a855f7' : undefined }}>
                   {isVideoFile ? <Video size={14} /> : <Music size={14} />}
                   <span>{isVideoFile ? 'Synced Video Visualizer' : 'Audio / Video Visualizer'}</span>
                 </div>
               </div>
-              {isMediaActive && (
-                <span className="toggle-badge active" style={{ fontSize: '0.58rem', background: '#a855f7', borderColor: '#a855f7', color: '#fff' }}>
-                  {isMediaPlaying ? 'PLAYING' : 'LOADED'}
-                </span>
-              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('left', 'card-media', index, total)}
+                {isMediaActive && (
+                  <span className="toggle-badge active" style={{ fontSize: '0.58rem', background: '#a855f7', borderColor: '#a855f7', color: '#fff' }}>
+                    {isMediaPlaying ? 'PLAYING' : 'LOADED'}
+                  </span>
+                )}
+              </div>
             </div>
 
             <input 
@@ -921,117 +1015,67 @@ function App() {
                     onDragOver={handleDragOver}
                     onDrop={handleDrop}
                   >
-                    <Upload size={22} />
-                    <span className="file-dropzone-label">
-                      {isDraggingFile ? 'Drop File to Load!' : 'Upload / Drag & Drop File'}
-                    </span>
-                    <span className="file-dropzone-sub">MP4, WEBM, MOV, MP3, WAV</span>
+                    <Upload size={22} className="dropzone-icon" />
+                    <span className="dropzone-text">Click or drag & drop audio / video</span>
+                    <span className="dropzone-sub">MP3, WAV, FLAC, MP4, WEBM</span>
                   </div>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                    <div className="media-info-bar">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
-                        {isVideoFile ? <Video size={16} style={{ color: '#a855f7', flexShrink: 0 }} /> : <FileAudio size={16} style={{ color: '#a855f7', flexShrink: 0 }} />}
+                  <div className="media-playback-box">
+                    <div className="media-track-info">
+                      <div className="media-track-icon-wrapper">
+                        {isVideoFile ? <Video size={16} /> : <FileAudio size={16} />}
+                      </div>
+                      <div className="media-track-meta">
                         <span className="media-filename" title={mediaFileName}>{mediaFileName}</span>
+                        <div className="media-meta-row">
+                          <span className="media-freq-indicator">
+                            {detectedMediaFreq > 0 ? `${detectedMediaFreq} Hz (${getNoteName(detectedMediaFreq)})` : 'Calculating...'}
+                          </span>
+                          <span className="media-time-indicator">
+                            {formatTime(mediaCurrentTime)} / {formatTime(mediaDuration)}
+                          </span>
+                        </div>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                        <button 
-                          onClick={() => fileInputRef.current?.click()} 
-                          className="toggle-badge"
-                          style={{ fontSize: '0.6rem' }}
-                        >
-                          CHANGE
-                        </button>
-                        <button 
-                          onClick={handleCloseMedia} 
-                          className="delete-preset-btn"
-                          title="Dismiss file"
-                        >
-                          <X size={14} />
-                        </button>
-                      </div>
+                    </div>
+
+                    <div className="media-timeline-wrapper">
+                      <input 
+                        type="range"
+                        min="0"
+                        max={mediaDuration || 100}
+                        step="0.1"
+                        value={mediaCurrentTime}
+                        onChange={(e) => handleSeekMedia(parseFloat(e.target.value))}
+                        className="media-scrubber"
+                      />
                     </div>
 
                     <div className="media-controls-row">
                       <button 
                         onClick={toggleMediaPlay}
-                        className="media-mini-play-btn"
+                        className={`media-ctrl-btn ${isMediaPlaying ? 'playing' : ''}`}
+                        title={isMediaPlaying ? 'Pause File' : 'Play File'}
                       >
                         {isMediaPlaying ? <Pause size={16} /> : <Play size={16} />}
+                        <span>{isMediaPlaying ? 'Pause' : 'Play'}</span>
                       </button>
 
-                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                        <input 
-                          type="range"
-                          min="0"
-                          max={mediaDuration || 100}
-                          step="0.1"
-                          value={mediaCurrentTime}
-                          onChange={(e) => handleSeekMedia(parseFloat(e.target.value))}
-                        />
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }} className="media-time-text">
-                          <span>{formatTime(mediaCurrentTime)}</span>
-                          <span>{formatTime(mediaDuration)}</span>
-                        </div>
-                      </div>
+                      <button 
+                        onClick={handleCloseMedia}
+                        className="media-close-btn"
+                        title="Close File"
+                      >
+                        <X size={16} />
+                      </button>
                     </div>
 
-                    {isMediaPlaying && (
-                      <div className="mic-freq-display" style={{ borderColor: 'rgba(168, 85, 247, 0.3)' }}>
-                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                          <span className="control-label" style={{ fontSize: '0.6rem' }}>Playing Pitch</span>
-                          <span className="mic-freq-val" style={{ color: '#a855f7' }}>
-                            {detectedMediaFreq > 0 ? `${detectedMediaFreq} Hz` : 'Analyzing...'}
-                          </span>
-                        </div>
-                        <span className="mic-note-badge" style={{ background: '#a855f7' }}>
-                          {getNoteName(detectedMediaFreq)}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Recording Volume Control */}
-                    <div className="rec-volume-box">
-                      <div className="control-header" style={{ marginBottom: '0.2rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                          {recordingVolume === 0 ? (
-                            <VolumeX size={12} style={{ color: '#ef4444' }} />
-                          ) : (
-                            <Volume2 size={12} style={{ color: '#00f3ff' }} />
-                          )}
-                          <span className="control-label" style={{ fontSize: '0.62rem' }}>Recording Volume</span>
-                        </div>
-                        <span className="control-val" style={{ fontSize: '0.62rem', color: recordingVolume === 0 ? '#ef4444' : '#00f3ff' }}>
-                          {recordingVolume === 0 ? 'MUTED' : `${Math.round(recordingVolume * 100)}%`}
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <input
-                          type="range"
-                          min="0"
-                          max="1.5"
-                          step="0.05"
-                          value={recordingVolume}
-                          onChange={(e) => handleRecordingVolumeChange(parseFloat(e.target.value))}
-                          className="rec-vol-slider"
-                          title="Adjust the audio volume of the exported video file (0% to 150%)"
-                        />
-                        <button
-                          type="button"
-                          className="rec-vol-quick-btn"
-                          onClick={() => handleRecordingVolumeChange(recordingVolume === 0 ? 1.0 : 0)}
-                          title={recordingVolume === 0 ? 'Restore 100% volume' : 'Mute recording'}
-                        >
-                          {recordingVolume === 0 ? 'UNMUTE' : 'MUTE'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Download / Export Video Button */}
+                    {/* Integrated Quick Export Button for Synced Audio/Video */}
+                    <div className="media-export-action-divider" />
                     <button
                       onClick={toggleRecording}
                       className={`record-export-btn ${isRecording ? 'recording' : ''}`}
-                      title="Record and export the synchronized Cymatics pattern in HD"
+                      title={isRecording ? 'Stop and download HD video' : 'Record this synced media file with Cymatics'}
+                      style={{ marginTop: '0.2rem' }}
                     >
                       {isRecording ? (
                         <>
@@ -1050,22 +1094,33 @@ function App() {
               </div>
             )}
           </section>
+        )
 
-          {/* Live Microphone Input Card */}
-          <section className={`mic-card ${isMicEnabled ? 'active' : ''} ${collapsedCards['card-mic'] ? 'is-collapsed' : ''}`}>
+      case 'card-mic':
+        return (
+          <section 
+            key="card-mic"
+            className={`mic-card ${isMicEnabled ? 'active' : ''} ${collapsedCards['card-mic'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-mic' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-mic', e)}
+            onDrop={(e) => handleCardDrop('left', 'card-mic', e)}
+          >
             <div className="collapsible-card-header" onClick={() => toggleCard('card-mic')}>
               <div className="card-header-left">
+                {renderCardReorderHandle('left', 'card-mic')}
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-mic'] ? 'collapsed' : ''}`} />
                 <div className="group-title" style={{ margin: 0, color: isMicEnabled ? '#00f3ff' : undefined }}>
                   <Radio size={14} className={isMicEnabled ? 'animate-pulse' : ''} />
                   <span>Live Microphone Input</span>
                 </div>
               </div>
-              {isMicEnabled && (
-                <span className="toggle-badge active" style={{ fontSize: '0.58rem' }}>
-                  {detectedMicFreq > 0 ? `${detectedMicFreq} Hz` : 'ON'}
-                </span>
-              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('left', 'card-mic', index, total)}
+                {isMicEnabled && (
+                  <span className="toggle-badge active" style={{ fontSize: '0.58rem' }}>
+                    {detectedMicFreq > 0 ? `${detectedMicFreq} Hz` : 'ON'}
+                  </span>
+                )}
+              </div>
             </div>
 
             {!collapsedCards['card-mic'] && (
@@ -1090,22 +1145,33 @@ function App() {
               </div>
             )}
           </section>
+        )
 
-          {/* YouTube URL Visualizer */}
-          <section className={`yt-url-card ${collapsedCards['card-yt'] ? 'is-collapsed' : ''}`}>
+      case 'card-yt':
+        return (
+          <section 
+            key="card-yt"
+            className={`yt-url-card ${collapsedCards['card-yt'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-yt' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-yt', e)}
+            onDrop={(e) => handleCardDrop('left', 'card-yt', e)}
+          >
             <div className="collapsible-card-header" onClick={() => toggleCard('card-yt')}>
               <div className="card-header-left">
+                {renderCardReorderHandle('left', 'card-yt')}
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-yt'] ? 'collapsed' : ''}`} />
                 <div className="group-title" style={{ margin: 0, color: '#ff0000' }}>
                   <Youtube size={15} />
                   <span>YouTube URL Visualizer</span>
                 </div>
               </div>
-              {youtubeVideoId && (
-                <span className="toggle-badge active" style={{ background: '#ff0000', borderColor: '#ff0000', color: '#ffffff', fontSize: '0.58rem' }}>
-                  ACTIVE
-                </span>
-              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('left', 'card-yt', index, total)}
+                {youtubeVideoId && (
+                  <span className="toggle-badge active" style={{ background: '#ff0000', borderColor: '#ff0000', color: '#ffffff', fontSize: '0.58rem' }}>
+                    ACTIVE
+                  </span>
+                )}
+              </div>
             </div>
 
             {!collapsedCards['card-yt'] && (
@@ -1197,146 +1263,132 @@ function App() {
               </div>
             )}
           </section>
+        )
 
-          {/* HD Video Recording & Export Card */}
-          <section className={`export-card ${isRecording ? 'recording' : ''} ${collapsedCards['card-export'] ? 'is-collapsed' : ''}`}>
+      case 'card-export':
+        return (
+          <section 
+            key="card-export"
+            className={`export-card ${isRecording ? 'recording' : ''} ${collapsedCards['card-export'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-export' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-export', e)}
+            onDrop={(e) => handleCardDrop('left', 'card-export', e)}
+          >
             <div className="collapsible-card-header" onClick={() => toggleCard('card-export')}>
               <div className="card-header-left">
+                {renderCardReorderHandle('left', 'card-export')}
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-export'] ? 'collapsed' : ''}`} />
                 <div className="group-title" style={{ margin: 0, color: isRecording ? '#ef4444' : '#00f3ff' }}>
                   <Video size={14} className={isRecording ? 'animate-pulse' : ''} />
                   <span>HD Video Export</span>
                 </div>
               </div>
-              <span className="control-label" style={{ fontSize: '0.62rem', color: '#00f3ff', fontWeight: 700 }}>
-                {isRecording ? `REC ${formatTime(recordingSeconds)}` : `${recordQuality.toUpperCase()} • 60 FPS`}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('left', 'card-export', index, total)}
+                <span className="control-label" style={{ fontSize: '0.62rem', color: '#00f3ff', fontWeight: 700 }}>
+                  {isRecording ? `REC ${formatTime(recordingSeconds)}` : `${recordQuality.toUpperCase()} • 60 FPS`}
+                </span>
+              </div>
             </div>
 
             {!collapsedCards['card-export'] && (
               <div className="card-body">
                 {/* Quality Selector */}
-                <div className="record-setting-row">
+                <div className="export-setting-group">
                   <div className="control-header">
-                    <span className="control-label" style={{ fontSize: '0.65rem' }}>Video Quality</span>
-                    <span className="control-val" style={{ fontSize: '0.65rem' }}>
-                      {recordQuality === '720p' ? '720p HD' : recordQuality === '1080p' ? '1080p Full HD' : '4K Ultra HD'}
-                    </span>
+                    <span className="control-label">Video Quality</span>
+                    <span className="control-val" style={{ color: '#00f3ff' }}>{recordQuality.toUpperCase()}</span>
                   </div>
                   <div className="quality-pill-group">
-                    {(['720p', '1080p', '4k'] as const).map((q) => (
+                    {(['720p', '1080p', '4k'] as VideoQuality[]).map((q) => (
                       <button
                         key={q}
                         type="button"
                         className={`quality-pill ${recordQuality === q ? 'active' : ''}`}
                         onClick={() => {
                           setRecordQuality(q)
-                          localStorage.setItem('gurushake_rec_quality', q)
+                          try { localStorage.setItem('gurushake_rec_quality', q) } catch (e) { console.error(e) }
                         }}
                         disabled={isRecording}
                       >
-                        {q === '720p' ? '720p HD' : q === '1080p' ? '1080p HD' : '4K UHD'}
+                        {q.toUpperCase()}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 {/* Aspect Ratio Selector */}
-                <div className="record-setting-row">
+                <div className="export-setting-group">
                   <div className="control-header">
-                    <span className="control-label" style={{ fontSize: '0.65rem' }}>Framing / Aspect Ratio</span>
-                    <span className="control-val" style={{ fontSize: '0.65rem' }}>{recordAspect}</span>
+                    <span className="control-label">Aspect Ratio</span>
+                    <span className="control-val">{recordAspect}</span>
                   </div>
                   <div className="quality-pill-group">
-                    {[
-                      { id: '1:1', label: '1:1 Square' },
-                      { id: '16:9', label: '16:9 HD' },
-                      { id: '9:16', label: '9:16 Shorts' },
-                    ].map((item) => (
+                    {(['1:1', '16:9', '9:16'] as AspectRatio[]).map((aspect) => (
                       <button
-                        key={item.id}
+                        key={aspect}
                         type="button"
-                        className={`quality-pill ${recordAspect === item.id ? 'active' : ''}`}
+                        className={`quality-pill ${recordAspect === aspect ? 'active' : ''}`}
                         onClick={() => {
-                          setRecordAspect(item.id as any)
-                          localStorage.setItem('gurushake_rec_aspect', item.id)
+                          setRecordAspect(aspect)
+                          try { localStorage.setItem('gurushake_rec_aspect', aspect) } catch (e) { console.error(e) }
                         }}
                         disabled={isRecording}
                       >
-                        {item.label}
+                        {aspect}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Container Format Selector */}
-                <div className="record-setting-row">
-                  <div className="control-header">
-                    <span className="control-label" style={{ fontSize: '0.65rem' }}>Video Format</span>
-                    <span className="control-val" style={{ fontSize: '0.65rem', color: '#00f3ff' }}>
-                      {recordFormat === 'webm' ? 'WebM (VP9 Master)' : 'MP4 (H.264)'}
-                    </span>
-                  </div>
-                  <div className="quality-pill-group" style={{ gridTemplateColumns: '1.4fr 1fr' }}>
-                    <button
-                      type="button"
-                      className={`quality-pill ${recordFormat === 'webm' ? 'active' : ''}`}
-                      onClick={() => {
-                        setRecordFormat('webm')
-                        localStorage.setItem('gurushake_rec_format', 'webm')
-                      }}
-                      disabled={isRecording}
-                      title="WebM with VP9: Best quality, high bitrate, and unlimited uninterrupted recording length"
-                    >
-                      WebM (VP9 - Studio)
-                    </button>
-                    <button
-                      type="button"
-                      className={`quality-pill ${recordFormat === 'mp4' ? 'active' : ''}`}
-                      onClick={() => {
-                        setRecordFormat('mp4')
-                        localStorage.setItem('gurushake_rec_format', 'mp4')
-                      }}
-                      disabled={isRecording}
-                      title="Standard MP4 with H.264"
-                    >
-                      MP4 (H.264)
-                    </button>
-                  </div>
-                </div>
-
-                {/* Watermark / Frequency Overlay Toggle */}
-                <div className="record-setting-row">
-                  <label className="record-checkbox-label" style={{ cursor: isRecording ? 'not-allowed' : 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={recordOverlay}
-                      onChange={(e) => {
-                        setRecordOverlay(e.target.checked)
-                        localStorage.setItem('gurushake_rec_overlay', String(e.target.checked))
-                      }}
-                      disabled={isRecording}
-                    />
-                    <span>Include Frequency Overlay</span>
-                  </label>
-                </div>
-
-                {/* Recording Audio Volume */}
-                <div className="record-setting-row">
-                  <div className="control-header">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                      {recordingVolume === 0 ? (
-                        <VolumeX size={12} style={{ color: '#ef4444' }} />
-                      ) : (
-                        <Volume2 size={12} style={{ color: '#00f3ff' }} />
-                      )}
-                      <span className="control-label" style={{ fontSize: '0.65rem' }}>Recording Audio Volume</span>
+                {/* Watermark & Format row */}
+                <div className="export-setting-group">
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+                    <span className="control-label">Format</span>
+                    <div className="format-toggle-group">
+                      {(['webm', 'mp4'] as VideoFormat[]).map((fmt) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          className={`format-pill ${recordFormat === fmt ? 'active' : ''}`}
+                          onClick={() => {
+                            setRecordFormat(fmt)
+                            try { localStorage.setItem('gurushake_rec_format', fmt) } catch (e) { console.error(e) }
+                          }}
+                          disabled={isRecording}
+                        >
+                          {fmt.toUpperCase()}
+                        </button>
+                      ))}
                     </div>
-                    <span className="control-val" style={{ fontSize: '0.65rem', color: recordingVolume === 0 ? '#ef4444' : '#00f3ff' }}>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span className="control-label">Branding Overlay</span>
+                    <button
+                      type="button"
+                      className={`toggle-badge ${recordOverlay ? 'active' : ''}`}
+                      onClick={() => {
+                        const next = !recordOverlay
+                        setRecordOverlay(next)
+                        try { localStorage.setItem('gurushake_rec_overlay', next.toString()) } catch (e) { console.error(e) }
+                      }}
+                      disabled={isRecording}
+                      style={{ fontSize: '0.62rem' }}
+                    >
+                      {recordOverlay ? 'WATERMARK ON' : 'CLEAN (OFF)'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Recording Audio Volume Control */}
+                <div className="export-setting-group">
+                  <div className="control-header">
+                    <span className="control-label">Recording Audio Volume</span>
+                    <span className="control-val" style={{ color: recordingVolume === 0 ? '#ef4444' : '#00f3ff' }}>
                       {recordingVolume === 0 ? 'Muted (0%)' : `${Math.round(recordingVolume * 100)}%`}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <div className="rec-vol-slider-row">
                     <input
                       type="range"
                       min="0"
@@ -1389,18 +1441,29 @@ function App() {
               </div>
             )}
           </section>
+        )
 
-          {/* Master Tuning */}
-          <section className={`control-group ${collapsedCards['card-tone'] ? 'is-collapsed' : ''}`}>
+      case 'card-tone':
+        return (
+          <section 
+            key="card-tone"
+            className={`control-group ${collapsedCards['card-tone'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-tone' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-tone', e)}
+            onDrop={(e) => handleCardDrop('left', 'card-tone', e)}
+          >
             <div className="collapsible-card-header" onClick={() => toggleCard('card-tone')}>
               <div className="card-header-left">
+                {renderCardReorderHandle('left', 'card-tone')}
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-tone'] ? 'collapsed' : ''}`} />
                 <div className="group-title" style={{ margin: 0 }}>
                   <Zap size={14} />
                   <span>Base Tone Tuning</span>
                 </div>
               </div>
-              <span className="card-collapsed-summary">{baseFrequency} Hz</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('left', 'card-tone', index, total)}
+                <span className="card-collapsed-summary">{baseFrequency} Hz</span>
+              </div>
             </div>
             
             {!collapsedCards['card-tone'] && (
@@ -1431,18 +1494,29 @@ function App() {
               </div>
             )}
           </section>
+        )
 
-          {/* Resonant Modes */}
-          <section className={`control-group ${collapsedCards['card-modes'] ? 'is-collapsed' : ''}`}>
+      case 'card-modes':
+        return (
+          <section 
+            key="card-modes"
+            className={`control-group ${collapsedCards['card-modes'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-modes' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-modes', e)}
+            onDrop={(e) => handleCardDrop('left', 'card-modes', e)}
+          >
             <div className="collapsible-card-header" onClick={() => toggleCard('card-modes')}>
               <div className="card-header-left">
+                {renderCardReorderHandle('left', 'card-modes')}
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-modes'] ? 'collapsed' : ''}`} />
                 <div className="group-title" style={{ margin: 0 }}>
                   <Sliders size={14} />
                   <span>Resonant Modes</span>
                 </div>
               </div>
-              <span className="card-collapsed-summary">({n}, {m})</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('left', 'card-modes', index, total)}
+                <span className="card-collapsed-summary">({n}, {m})</span>
+              </div>
             </div>
             
             {!collapsedCards['card-modes'] && (
@@ -1479,6 +1553,536 @@ function App() {
               </div>
             )}
           </section>
+        )
+
+      default:
+        return null
+    }
+  }
+
+  const renderRightCard = (cardId: string, index: number) => {
+    const total = rightCardOrder.length
+    switch (cardId) {
+      case 'card-color':
+        return (
+          <section 
+            key="card-color"
+            className={`control-group ${collapsedCards['card-color'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-color' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-color', e)}
+            onDrop={(e) => handleCardDrop('right', 'card-color', e)}
+          >
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-color')}>
+              <div className="card-header-left">
+                {renderCardReorderHandle('right', 'card-color')}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-color'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Palette size={14} />
+                  <span>Particle Color</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('right', 'card-color', index, total)}
+                <span 
+                  style={{ 
+                    width: 14, 
+                    height: 14, 
+                    borderRadius: '50%', 
+                    backgroundColor: particleColor, 
+                    boxShadow: `0 0 6px ${particleColor}`,
+                    display: 'inline-block'
+                  }} 
+                />
+              </div>
+            </div>
+
+            {!collapsedCards['card-color'] && (
+              <div className="card-body">
+                <div className="color-presets-row">
+                  {COLOR_PRESETS.map((preset) => (
+                    <button
+                      key={preset.hex}
+                      title={preset.name}
+                      onClick={() => setParticleColor(preset.hex)}
+                      className={`color-swatch-btn ${particleColor.toLowerCase() === preset.hex.toLowerCase() ? 'active' : ''}`}
+                      style={{ backgroundColor: preset.hex, color: preset.hex }}
+                    />
+                  ))}
+                </div>
+
+                <div className="color-picker-wrapper">
+                  <input
+                    type="color"
+                    value={particleColor}
+                    onChange={(e) => setParticleColor(e.target.value)}
+                    className="color-picker-input"
+                  />
+                  <span className="color-hex-code">{particleColor}</span>
+                </div>
+              </div>
+            )}
+          </section>
+        )
+
+      case 'card-density':
+        return (
+          <section 
+            key="card-density"
+            className={`control-group ${collapsedCards['card-density'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-density' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-density', e)}
+            onDrop={(e) => handleCardDrop('right', 'card-density', e)}
+          >
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-density')}>
+              <div className="card-header-left">
+                {renderCardReorderHandle('right', 'card-density')}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-density'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Layers size={14} />
+                  <span>Particle Density</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('right', 'card-density', index, total)}
+                <span className="card-collapsed-summary">{(particleCount / 1000).toFixed(1)}k</span>
+              </div>
+            </div>
+
+            {!collapsedCards['card-density'] && (
+              <div className="card-body">
+                <div className="control-item">
+                  <div className="control-header">
+                    <span className="control-label">Quantity</span>
+                    <span className="control-val">{(particleCount / 1000).toFixed(1)}k</span>
+                  </div>
+                  <input 
+                    type="range" min="5000" max="200000" step="5000" 
+                    value={particleCount} 
+                    onChange={(e) => setParticleCount(parseInt(e.target.value))} 
+                  />
+                </div>
+              </div>
+            )}
+          </section>
+        )
+
+      case 'card-board':
+        return (
+          <section 
+            key="card-board"
+            className={`control-group ${collapsedCards['card-board'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-board' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-board', e)}
+            onDrop={(e) => handleCardDrop('right', 'card-board', e)}
+          >
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-board')}>
+              <div className="card-header-left">
+                {renderCardReorderHandle('right', 'card-board')}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-board'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Scaling size={14} />
+                  <span>Board Size</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('right', 'card-board', index, total)}
+                <span className="card-collapsed-summary">{Math.round(plateScale * 100)}%</span>
+              </div>
+            </div>
+
+            {!collapsedCards['card-board'] && (
+              <div className="card-body">
+                <div className="control-item">
+                  <div className="control-header">
+                    <span className="control-label">Scale</span>
+                    <span className="control-val">{Math.round(plateScale * 100)}%</span>
+                  </div>
+                  <input 
+                    type="range" 
+                    min="0.5" 
+                    max="1.5" 
+                    step="0.05" 
+                    value={plateScale} 
+                    onChange={(e) => setPlateScale(parseFloat(e.target.value))} 
+                  />
+                </div>
+                <div className="size-presets-row">
+                  {[
+                    { label: '70%', val: 0.7 },
+                    { label: 'Default', val: 1.0 },
+                    { label: '125%', val: 1.25 },
+                    { label: '150%', val: 1.5 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.val}
+                      onClick={() => setPlateScale(preset.val)}
+                      className={`preset-pill-btn ${plateScale === preset.val ? 'active' : ''}`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )
+
+      case 'card-pulse':
+        return (
+          <section 
+            key="card-pulse"
+            className={`pulse-card ${isPulsing ? 'active' : ''} ${collapsedCards['card-pulse'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-pulse' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-pulse', e)}
+            onDrop={(e) => handleCardDrop('right', 'card-pulse', e)}
+          >
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-pulse')}>
+              <div className="card-header-left">
+                {renderCardReorderHandle('right', 'card-pulse')}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-pulse'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0, color: isPulsing ? '#ff7700' : undefined }}>
+                  <Activity size={14} className={isPulsing ? 'animate-pulse' : ''} />
+                  <span>Rhythmic Pulse</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('right', 'card-pulse', index, total)}
+                <button 
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setIsPulsing(!isPulsing)
+                  }}
+                  className={`toggle-badge ${isPulsing ? 'active' : ''}`}
+                  style={{
+                    fontSize: '0.58rem',
+                    background: isPulsing ? '#ff7700' : undefined,
+                    color: isPulsing ? '#000000' : undefined,
+                    borderColor: isPulsing ? '#ff7700' : undefined
+                  }}
+                >
+                  {isPulsing ? `${pulseTempoBpm} BPM` : 'PULSE OFF'}
+                </button>
+              </div>
+            </div>
+
+            {!collapsedCards['card-pulse'] && (
+              <div className="card-body">
+                {/* Manual Trigger Button */}
+                <button 
+                  onClick={() => setManualPulseTrigger(Date.now())}
+                  className="pulse-trigger-btn"
+                  title="Scatter particles now (exact dispersion effect)"
+                >
+                  <Sparkles size={14} />
+                  <span>PULSE NOW</span>
+                </button>
+
+                {/* Tempo Slider */}
+                <div className="control-item" style={{ marginTop: '0.2rem' }}>
+                  <div className="control-header">
+                    <span className="control-label">Pulse Tempo</span>
+                    <span className="tempo-indicator">
+                      {isPulsing && <span className="tempo-dot animate-pulse" />}
+                      <span>{pulseTempoBpm} BPM ({(60 / pulseTempoBpm).toFixed(2)}s)</span>
+                    </span>
+                  </div>
+                  <input 
+                    type="range" min="20" max="360" step="5"
+                    value={pulseTempoBpm}
+                    onChange={(e) => setPulseTempoBpm(parseInt(e.target.value))}
+                  />
+                </div>
+
+                {/* Tempo Presets */}
+                <div className="preset-grid">
+                  {[60, 180, 360].map((bpm) => (
+                    <button 
+                      key={bpm}
+                      onClick={() => setPulseTempoBpm(bpm)}
+                      className={`preset-btn ${pulseTempoBpm === bpm ? 'active' : ''}`}
+                      style={{
+                        borderColor: pulseTempoBpm === bpm ? '#ff7700' : undefined,
+                        background: pulseTempoBpm === bpm ? '#ff7700' : undefined,
+                        color: pulseTempoBpm === bpm ? '#000000' : undefined
+                      }}
+                    >
+                      {bpm} BPM
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )
+
+      case 'card-presets':
+        return (
+          <section 
+            key="card-presets"
+            className={`control-group ${collapsedCards['card-presets'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-presets' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-presets', e)}
+            onDrop={(e) => handleCardDrop('right', 'card-presets', e)}
+          >
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-presets')}>
+              <div className="card-header-left">
+                {renderCardReorderHandle('right', 'card-presets')}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-presets'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Bookmark size={14} />
+                  <span>Favorite Patterns</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('right', 'card-presets', index, total)}
+                <span className="card-collapsed-summary">{savedPresets.length} Saved</span>
+              </div>
+            </div>
+
+            {!collapsedCards['card-presets'] && (
+              <div className="card-body">
+                <button 
+                  onClick={handleSavePreset}
+                  className="save-pattern-btn"
+                  title="Save current frequency and pattern parameters"
+                >
+                  <Star size={14} fill="currentColor" />
+                  <span>Save Current Pattern</span>
+                </button>
+
+                <div className="saved-presets-list custom-scrollbar">
+                  {savedPresets.length === 0 ? (
+                    <div className="empty-presets-note">No saved patterns yet.</div>
+                  ) : (
+                    savedPresets.map((preset) => {
+                      const presetFreq = Math.floor(preset.baseFrequency * Math.sqrt(preset.n * preset.n + preset.m * preset.m))
+                      const isActive = preset.n === n && preset.m === m && preset.baseFrequency === baseFrequency && preset.particleColor === particleColor
+
+                      return (
+                        <div 
+                          key={preset.id}
+                          onClick={() => handleLoadPreset(preset)}
+                          className={`saved-preset-card ${isActive ? 'active' : ''}`}
+                          title="Click to load this pattern"
+                        >
+                          <div className="preset-info-left">
+                            <span 
+                              className="preset-color-indicator" 
+                              style={{ backgroundColor: preset.particleColor, boxShadow: `0 0 6px ${preset.particleColor}` }} 
+                            />
+                            <div className="preset-text-meta">
+                              <span className="preset-title">{preset.name}</span>
+                              <span className="preset-params">N={preset.n} M={preset.m} • {presetFreq}Hz</span>
+                            </div>
+                          </div>
+
+                          <button 
+                            onClick={(e) => handleDeletePreset(preset.id, e)}
+                            className="delete-preset-btn"
+                            title="Delete preset"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+        )
+
+      case 'card-motion':
+        return (
+          <section 
+            key="card-motion"
+            className={`control-group ${collapsedCards['card-motion'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-motion' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-motion', e)}
+            onDrop={(e) => handleCardDrop('right', 'card-motion', e)}
+          >
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-motion')}>
+              <div className="card-header-left">
+                {renderCardReorderHandle('right', 'card-motion')}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-motion'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <RotateCw size={14} className={isRotating ? 'animate-spin-slow' : ''} />
+                  <span>Plate Motion</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('right', 'card-motion', index, total)}
+                <button 
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setIsRotating(!isRotating)
+                  }}
+                  className={`toggle-badge ${isRotating ? 'active' : ''}`}
+                  style={{ fontSize: '0.58rem' }}
+                  title={isRotating ? "Click to Keep Centered (No Rotation)" : "Click to Enable Slow Rotation"}
+                >
+                  {isRotating ? 'SLOW ROTATE' : 'CENTERED'}
+                </button>
+              </div>
+            </div>
+          </section>
+        )
+
+      case 'card-volume':
+        return (
+          <section 
+            key="card-volume"
+            className={`control-group ${collapsedCards['card-volume'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-volume' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-volume', e)}
+            onDrop={(e) => handleCardDrop('right', 'card-volume', e)}
+          >
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-volume')}>
+              <div className="card-header-left">
+                {renderCardReorderHandle('right', 'card-volume')}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-volume'] ? 'collapsed' : ''}`} />
+                <div className="group-title" style={{ margin: 0 }}>
+                  <Volume2 size={14} />
+                  <span>Master Volume</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {renderCardReorderButtons('right', 'card-volume', index, total)}
+                <span className="card-collapsed-summary" style={{ color: isAudioEnabled ? '#00f3ff' : 'var(--text-dim)' }}>
+                  {isAudioEnabled ? `${Math.round(volume * 200)}%` : 'OFF'}
+                </span>
+              </div>
+            </div>
+
+            {!collapsedCards['card-volume'] && (
+              <div className="card-body">
+                <div className="control-header">
+                  <span className="control-label">Audio Engine Tone</span>
+                  <button 
+                    onClick={() => setIsAudioEnabled(!isAudioEnabled)}
+                    className={`toggle-badge ${isAudioEnabled ? 'active' : ''}`}
+                  >
+                    {isAudioEnabled ? 'AUDIO ON' : 'AUDIO OFF'}
+                  </button>
+                </div>
+                <input 
+                  type="range" min="0" max="0.5" step="0.01" 
+                  value={volume} 
+                  onChange={(e) => setVolume(parseFloat(e.target.value))} 
+                  disabled={!isAudioEnabled}
+                  style={{ opacity: isAudioEnabled ? 1 : 0.4 }}
+                />
+              </div>
+            )}
+          </section>
+        )
+
+      default:
+        return null
+    }
+  }
+
+  return (
+    <main 
+      className="app-container"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {showWelcome && (
+        <WelcomePage 
+          onEnter={handleEnterFromWelcome}
+          skipOnStartup={skipWelcomeOnStartup}
+          onToggleSkipOnStartup={handleToggleSkipWelcome}
+        />
+      )}
+
+      {/* Floating Expand Tabs when panels are collapsed */}
+      {(!isPanelsSwapped ? isLeftCollapsed : isRightCollapsed) && (
+        <button
+          onClick={() => (!isPanelsSwapped ? setIsLeftCollapsed(false) : setIsRightCollapsed(false))}
+          className="floating-expand-tab left animate-fade-in"
+          title={!isPanelsSwapped ? "Expand Audio Panel (Hotkey: [)" : "Expand Controls Panel (Hotkey: ])"}
+        >
+          <PanelLeftOpen size={15} />
+          <span className="expand-tab-label">{!isPanelsSwapped ? "Frequency & Audio" : "Controls"}</span>
+          <span className="expand-tab-shortcut">{!isPanelsSwapped ? "[" : "]"}</span>
+        </button>
+      )}
+
+      {(!isPanelsSwapped ? isRightCollapsed : isLeftCollapsed) && (
+        <button
+          onClick={() => (!isPanelsSwapped ? setIsRightCollapsed(false) : setIsLeftCollapsed(false))}
+          className="floating-expand-tab right animate-fade-in"
+          title={!isPanelsSwapped ? "Expand Controls Panel (Hotkey: ])" : "Expand Audio Panel (Hotkey: [)"}
+        >
+          <span className="expand-tab-shortcut">{!isPanelsSwapped ? "]" : "["}</span>
+          <span className="expand-tab-label">{!isPanelsSwapped ? "Controls" : "Frequency & Audio"}</span>
+          <PanelRightOpen size={15} />
+        </button>
+      )}
+
+      {/* LEFT PANEL: Frequency, Microphone & Media Visualizer */}
+      <aside className={`side-panel left-panel animate-fade-in ${!isPanelsSwapped ? 'docked-left' : 'docked-right'} ${isLeftCollapsed ? 'collapsed' : ''}`}>
+        <div className="brand-header">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+            <h1 className="brand-title">GURUSHAKE</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <button 
+                onClick={() => setShowWelcome(true)} 
+                className="brand-welcome-btn"
+                title="Open Welcome & Quick Guide"
+              >
+                <Sparkles size={11} />
+                <span>Guide</span>
+              </button>
+              <button
+                onClick={toggleSwapSides}
+                className="panel-swap-btn"
+                title={!isPanelsSwapped ? "Dock this panel on the Right" : "Dock this panel on the Left"}
+              >
+                <ArrowLeftRight size={13} />
+              </button>
+              <button
+                onClick={() => setIsLeftCollapsed(true)}
+                className="panel-collapse-btn"
+                title={!isPanelsSwapped ? "Collapse Left Panel (Hotkey: [)" : "Collapse Panel (Hotkey: [)"}
+              >
+                {!isPanelsSwapped ? <PanelLeftClose size={15} /> : <PanelRightClose size={15} />}
+              </button>
+            </div>
+          </div>
+          <div className="brand-subtitle">
+            <span className="pulse-dot" />
+            <span>Cymatics Engine v1.0</span>
+          </div>
+
+          <div className="panel-sub-bar">
+            <span className="control-label" style={{ fontSize: '0.62rem' }}>Tools & Inputs</span>
+            <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
+              <button 
+                onClick={() => toggleAllInPanel('left', false)} 
+                className="panel-sub-link"
+                title="Expand all cards in Left Panel"
+              >
+                Expand
+              </button>
+              <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
+              <button 
+                onClick={() => toggleAllInPanel('left', true)} 
+                className="panel-sub-link"
+                title="Collapse all cards in Left Panel"
+              >
+                Collapse
+              </button>
+              <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
+              <button 
+                onClick={() => resetCardOrder('left')} 
+                className="panel-sub-link"
+                title="Reset card order to default"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="panel-content custom-scrollbar">
+          {leftCardOrder.map((cardId, index) => renderLeftCard(cardId, index))}
         </div>
       </aside>
 
@@ -1624,30 +2228,39 @@ function App() {
       </section>
 
       {/* RIGHT PANEL: Appearance, Saved Presets & Volume */}
-      <aside className={`side-panel right-panel animate-fade-in ${isRightCollapsed ? 'collapsed' : ''}`}>
+      <aside className={`side-panel right-panel animate-fade-in ${!isPanelsSwapped ? 'docked-right' : 'docked-left'} ${isRightCollapsed ? 'collapsed' : ''}`}>
         <div className="right-panel-header">
           <div className="right-panel-title">
             <Sliders size={14} className="title-icon" />
             <span>ENGINE CONTROLS</span>
           </div>
-          <button
-            onClick={() => setIsRightCollapsed(true)}
-            className="panel-collapse-btn"
-            title="Collapse Right Panel (Hotkey: ])"
-          >
-            <PanelRightClose size={15} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+            <button
+              onClick={toggleSwapSides}
+              className="panel-swap-btn"
+              title={isPanelsSwapped ? "Dock this panel on the Right" : "Dock this panel on the Left"}
+            >
+              <ArrowLeftRight size={13} />
+            </button>
+            <button
+              onClick={() => setIsRightCollapsed(true)}
+              className="panel-collapse-btn"
+              title={isPanelsSwapped ? "Collapse Left Panel (Hotkey: ])" : "Collapse Right Panel (Hotkey: ])"}
+            >
+              {isPanelsSwapped ? <PanelLeftClose size={15} /> : <PanelRightClose size={15} />}
+            </button>
+          </div>
         </div>
 
         <div className="panel-sub-bar" style={{ marginTop: '0.4rem', marginBottom: '0.2rem' }}>
           <span className="control-label" style={{ fontSize: '0.62rem' }}>Controls & Tuning</span>
-          <div style={{ display: 'flex', gap: '0.3rem' }}>
+          <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
             <button 
               onClick={() => toggleAllInPanel('right', false)} 
               className="panel-sub-link"
               title="Expand all sections in Right Panel"
             >
-              Expand All
+              Expand
             </button>
             <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
             <button 
@@ -1655,343 +2268,21 @@ function App() {
               className="panel-sub-link"
               title="Collapse all sections in Right Panel"
             >
-              Collapse All
+              Collapse
+            </button>
+            <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
+            <button 
+              onClick={() => resetCardOrder('right')} 
+              className="panel-sub-link"
+              title="Reset card order to default"
+            >
+              Reset
             </button>
           </div>
         </div>
 
         <div className="panel-content custom-scrollbar">
-          {/* Particle Color Palette */}
-          <section className={`control-group ${collapsedCards['card-color'] ? 'is-collapsed' : ''}`}>
-            <div className="collapsible-card-header" onClick={() => toggleCard('card-color')}>
-              <div className="card-header-left">
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-color'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
-                  <Palette size={14} />
-                  <span>Particle Color</span>
-                </div>
-              </div>
-              <span 
-                style={{ 
-                  width: 14, 
-                  height: 14, 
-                  borderRadius: '50%', 
-                  backgroundColor: particleColor, 
-                  boxShadow: `0 0 6px ${particleColor}`,
-                  display: 'inline-block'
-                }} 
-              />
-            </div>
-
-            {!collapsedCards['card-color'] && (
-              <div className="card-body">
-                <div className="color-presets-row">
-                  {COLOR_PRESETS.map((preset) => (
-                    <button
-                      key={preset.hex}
-                      title={preset.name}
-                      onClick={() => setParticleColor(preset.hex)}
-                      className={`color-swatch-btn ${particleColor.toLowerCase() === preset.hex.toLowerCase() ? 'active' : ''}`}
-                      style={{ backgroundColor: preset.hex, color: preset.hex }}
-                    />
-                  ))}
-                </div>
-
-                <div className="color-picker-wrapper">
-                  <input
-                    type="color"
-                    value={particleColor}
-                    onChange={(e) => setParticleColor(e.target.value)}
-                    className="color-picker-input"
-                    title="Choose custom color"
-                  />
-                  <span className="color-hex-code">{particleColor}</span>
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* Particle Density */}
-          <section className={`control-group ${collapsedCards['card-density'] ? 'is-collapsed' : ''}`}>
-            <div className="collapsible-card-header" onClick={() => toggleCard('card-density')}>
-              <div className="card-header-left">
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-density'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
-                  <Layers size={14} />
-                  <span>Particle Density</span>
-                </div>
-              </div>
-              <span className="card-collapsed-summary">{(particleCount / 1000).toFixed(1)}k</span>
-            </div>
-
-            {!collapsedCards['card-density'] && (
-              <div className="card-body">
-                <div className="control-item">
-                  <div className="control-header">
-                    <span className="control-label">Quantity</span>
-                    <span className="control-val">{(particleCount / 1000).toFixed(1)}k</span>
-                  </div>
-                  <input 
-                    type="range" min="5000" max="200000" step="5000" 
-                    value={particleCount} 
-                    onChange={(e) => setParticleCount(parseInt(e.target.value))} 
-                  />
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* Board Size / Scale */}
-          <section className={`control-group ${collapsedCards['card-board'] ? 'is-collapsed' : ''}`}>
-            <div className="collapsible-card-header" onClick={() => toggleCard('card-board')}>
-              <div className="card-header-left">
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-board'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
-                  <Scaling size={14} />
-                  <span>Board Size</span>
-                </div>
-              </div>
-              <span className="card-collapsed-summary">{Math.round(plateScale * 100)}%</span>
-            </div>
-
-            {!collapsedCards['card-board'] && (
-              <div className="card-body">
-                <div className="control-item">
-                  <div className="control-header">
-                    <span className="control-label">Scale</span>
-                    <span className="control-val">{Math.round(plateScale * 100)}%</span>
-                  </div>
-                  <input 
-                    type="range" 
-                    min="0.5" 
-                    max="1.5" 
-                    step="0.05" 
-                    value={plateScale} 
-                    onChange={(e) => setPlateScale(parseFloat(e.target.value))} 
-                  />
-                </div>
-                <div className="size-presets-row">
-                  {[
-                    { label: '70%', val: 0.7 },
-                    { label: 'Default', val: 1.0 },
-                    { label: '125%', val: 1.25 },
-                    { label: '150%', val: 1.5 },
-                  ].map((preset) => (
-                    <button
-                      key={preset.val}
-                      onClick={() => setPlateScale(preset.val)}
-                      className={`preset-pill-btn ${plateScale === preset.val ? 'active' : ''}`}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* Rhythmic Pulse Card */}
-          <section className={`pulse-card ${isPulsing ? 'active' : ''} ${collapsedCards['card-pulse'] ? 'is-collapsed' : ''}`}>
-            <div className="collapsible-card-header" onClick={() => toggleCard('card-pulse')}>
-              <div className="card-header-left">
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-pulse'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0, color: isPulsing ? '#ff7700' : undefined }}>
-                  <Activity size={14} className={isPulsing ? 'animate-pulse' : ''} />
-                  <span>Rhythmic Pulse</span>
-                </div>
-              </div>
-              <button 
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setIsPulsing(!isPulsing)
-                }}
-                className={`toggle-badge ${isPulsing ? 'active' : ''}`}
-                style={{
-                  fontSize: '0.58rem',
-                  background: isPulsing ? '#ff7700' : undefined,
-                  color: isPulsing ? '#000000' : undefined,
-                  borderColor: isPulsing ? '#ff7700' : undefined
-                }}
-              >
-                {isPulsing ? `${pulseTempoBpm} BPM` : 'PULSE OFF'}
-              </button>
-            </div>
-
-            {!collapsedCards['card-pulse'] && (
-              <div className="card-body">
-                {/* Manual Trigger Button */}
-                <button 
-                  onClick={() => setManualPulseTrigger(Date.now())}
-                  className="pulse-trigger-btn"
-                  title="Scatter particles now (exact dispersion effect)"
-                >
-                  <Sparkles size={14} />
-                  <span>PULSE NOW</span>
-                </button>
-
-                {/* Tempo Slider */}
-                <div className="control-item" style={{ marginTop: '0.2rem' }}>
-                  <div className="control-header">
-                    <span className="control-label">Pulse Tempo</span>
-                    <span className="tempo-indicator">
-                      {isPulsing && <span className="tempo-dot animate-pulse" />}
-                      <span>{pulseTempoBpm} BPM ({(60 / pulseTempoBpm).toFixed(2)}s)</span>
-                    </span>
-                  </div>
-                  <input 
-                    type="range" min="20" max="360" step="5"
-                    value={pulseTempoBpm}
-                    onChange={(e) => setPulseTempoBpm(parseInt(e.target.value))}
-                  />
-                </div>
-
-                {/* Tempo Presets */}
-                <div className="preset-grid">
-                  {[60, 180, 360].map((bpm) => (
-                    <button 
-                      key={bpm}
-                      onClick={() => setPulseTempoBpm(bpm)}
-                      className={`preset-btn ${pulseTempoBpm === bpm ? 'active' : ''}`}
-                      style={{
-                        borderColor: pulseTempoBpm === bpm ? '#ff7700' : undefined,
-                        background: pulseTempoBpm === bpm ? '#ff7700' : undefined,
-                        color: pulseTempoBpm === bpm ? '#000000' : undefined
-                      }}
-                    >
-                      {bpm} BPM
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* Saved Patterns / Favorites Section */}
-          <section className={`control-group ${collapsedCards['card-presets'] ? 'is-collapsed' : ''}`}>
-            <div className="collapsible-card-header" onClick={() => toggleCard('card-presets')}>
-              <div className="card-header-left">
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-presets'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
-                  <Bookmark size={14} />
-                  <span>Favorite Patterns</span>
-                </div>
-              </div>
-              <span className="card-collapsed-summary">{savedPresets.length} Saved</span>
-            </div>
-
-            {!collapsedCards['card-presets'] && (
-              <div className="card-body">
-                <button 
-                  onClick={handleSavePreset}
-                  className="save-pattern-btn"
-                  title="Save current frequency and pattern parameters"
-                >
-                  <Star size={14} fill="currentColor" />
-                  <span>Save Current Pattern</span>
-                </button>
-
-                <div className="saved-presets-list custom-scrollbar">
-                  {savedPresets.length === 0 ? (
-                    <div className="empty-presets-note">No saved patterns yet.</div>
-                  ) : (
-                    savedPresets.map((preset) => {
-                      const presetFreq = Math.floor(preset.baseFrequency * Math.sqrt(preset.n * preset.n + preset.m * preset.m))
-                      const isActive = preset.n === n && preset.m === m && preset.baseFrequency === baseFrequency && preset.particleColor === particleColor
-
-                      return (
-                        <div 
-                          key={preset.id}
-                          onClick={() => handleLoadPreset(preset)}
-                          className={`saved-preset-card ${isActive ? 'active' : ''}`}
-                          title="Click to load this pattern"
-                        >
-                          <div className="preset-info-left">
-                            <span 
-                              className="preset-color-indicator" 
-                              style={{ backgroundColor: preset.particleColor, boxShadow: `0 0 6px ${preset.particleColor}` }} 
-                            />
-                            <div className="preset-text-meta">
-                              <span className="preset-title">{preset.name}</span>
-                              <span className="preset-params">N={preset.n} M={preset.m} • {presetFreq}Hz</span>
-                            </div>
-                          </div>
-
-                          <button 
-                            onClick={(e) => handleDeletePreset(preset.id, e)}
-                            className="delete-preset-btn"
-                            title="Delete preset"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      )
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* Plate Motion / Rotation Mode */}
-          <section className={`control-group ${collapsedCards['card-motion'] ? 'is-collapsed' : ''}`}>
-            <div className="collapsible-card-header" onClick={() => toggleCard('card-motion')}>
-              <div className="card-header-left">
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-motion'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
-                  <RotateCw size={14} className={isRotating ? 'animate-spin-slow' : ''} />
-                  <span>Plate Motion</span>
-                </div>
-              </div>
-              <button 
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setIsRotating(!isRotating)
-                }}
-                className={`toggle-badge ${isRotating ? 'active' : ''}`}
-                style={{ fontSize: '0.58rem' }}
-                title={isRotating ? "Click to Keep Centered (No Rotation)" : "Click to Enable Slow Rotation"}
-              >
-                {isRotating ? 'SLOW ROTATE' : 'CENTERED'}
-              </button>
-            </div>
-          </section>
-
-          {/* Volume Section */}
-          <section className={`control-group ${collapsedCards['card-volume'] ? 'is-collapsed' : ''}`}>
-            <div className="collapsible-card-header" onClick={() => toggleCard('card-volume')}>
-              <div className="card-header-left">
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-volume'] ? 'collapsed' : ''}`} />
-                <div className="group-title" style={{ margin: 0 }}>
-                  <Volume2 size={14} />
-                  <span>Master Volume</span>
-                </div>
-              </div>
-              <span className="card-collapsed-summary" style={{ color: isAudioEnabled ? '#00f3ff' : 'var(--text-dim)' }}>
-                {isAudioEnabled ? `${Math.round(volume * 200)}%` : 'OFF'}
-              </span>
-            </div>
-
-            {!collapsedCards['card-volume'] && (
-              <div className="card-body">
-                <div className="control-header">
-                  <span className="control-label">Audio Engine Tone</span>
-                  <button 
-                    onClick={() => setIsAudioEnabled(!isAudioEnabled)}
-                    className={`toggle-badge ${isAudioEnabled ? 'active' : ''}`}
-                  >
-                    {isAudioEnabled ? 'AUDIO ON' : 'AUDIO OFF'}
-                  </button>
-                </div>
-                <input 
-                  type="range" min="0" max="0.5" step="0.01" 
-                  value={volume} 
-                  onChange={(e) => setVolume(parseFloat(e.target.value))} 
-                  disabled={!isAudioEnabled}
-                  style={{ opacity: isAudioEnabled ? 1 : 0.4 }}
-                />
-              </div>
-            )}
-          </section>
+          {rightCardOrder.map((cardId, index) => renderRightCard(cardId, index))}
         </div>
 
         {/* Footer Actions */}

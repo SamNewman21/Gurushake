@@ -85,12 +85,28 @@ body {
   visibility: hidden;
 }
 
-.side-panel.left-panel.collapsed {
-  margin-right: -1.5rem !important;
+.side-panel.docked-left {
+  order: 1;
 }
 
-.side-panel.right-panel.collapsed {
+.center-stage {
+  order: 2;
+}
+
+.side-panel.docked-right {
+  order: 3;
+}
+
+.side-panel.left-panel.collapsed,
+.side-panel.docked-left.collapsed {
+  margin-right: -1.5rem !important;
+  margin-left: 0 !important;
+}
+
+.side-panel.right-panel.collapsed,
+.side-panel.docked-right.collapsed {
   margin-left: -1.5rem !important;
+  margin-right: 0 !important;
 }
 
 /* Panel Header Collapse Toggle Button */
@@ -2028,5 +2044,100 @@ input[type="range"]:hover::-webkit-slider-thumb {
   color: #00f3ff;
   background: rgba(0, 243, 255, 0.08);
 }
+
+/* Panel Swap Sides Button */
+.panel-swap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.panel-swap-btn:hover {
+  background: rgba(168, 85, 247, 0.18);
+  border-color: rgba(168, 85, 247, 0.45);
+  color: #c084fc;
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.25);
+}
+
+/* Card Reordering & Drag Controls */
+.card-drag-handle {
+  color: var(--text-dim);
+  opacity: 0.35;
+  cursor: grab;
+  transition: opacity 0.2s ease, color 0.2s ease;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px;
+}
+
+.collapsible-card-header:hover .card-drag-handle {
+  opacity: 0.85;
+  color: #00f3ff;
+}
+
+.card-drag-handle:active {
+  cursor: grabbing;
+}
+
+.card-reorder-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.collapsible-card-header:hover .card-reorder-actions {
+  opacity: 1;
+}
+
+.card-reorder-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s ease;
+}
+
+.card-reorder-btn:hover:not(:disabled) {
+  background: rgba(0, 243, 255, 0.2);
+  border-color: rgba(0, 243, 255, 0.4);
+  color: #00f3ff;
+}
+
+.card-reorder-btn:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.stat-card.drag-over-card,
+.media-card.drag-over-card,
+.mic-card.drag-over-card,
+.yt-url-card.drag-over-card,
+.export-card.drag-over-card,
+.pulse-card.drag-over-card,
+.control-group.drag-over-card {
+  border-color: #00f3ff !important;
+  box-shadow: 0 0 16px rgba(0, 243, 255, 0.3) !important;
+  transform: scale(1.01);
+}
+
 
 
