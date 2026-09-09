@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -208,7 +208,9 @@ function App() {
         return
       }
 
-      if (e.key === '[') {
+      if (e.key === 'h' || e.key === 'H') {
+        setShowWelcome((prev) => !prev)
+      } else if (e.key === '[') {
         setIsLeftCollapsed((prev) => !prev)
       } else if (e.key === ']') {
         setIsRightCollapsed((prev) => !prev)
@@ -2019,19 +2021,37 @@ function App() {
         </button>
       )}
 
+      {/* Floating Home button when panels are collapsed */}
+      {(isLeftCollapsed || isRightCollapsed) && (
+        <button
+          onClick={() => setShowWelcome(true)}
+          className="floating-home-btn animate-fade-in"
+          title="Return to Home Page (Hotkey: H)"
+        >
+          <Home size={13} />
+          <span>Home</span>
+        </button>
+      )}
+
       {/* LEFT PANEL: Frequency, Microphone & Media Visualizer */}
       <aside className={`side-panel left-panel animate-fade-in ${!isPanelsSwapped ? 'docked-left' : 'docked-right'} ${isLeftCollapsed ? 'collapsed' : ''}`}>
         <div className="brand-header">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-            <h1 className="brand-title">GURUSHAKE</h1>
+            <h1 
+              className="brand-title"
+              onClick={() => setShowWelcome(true)}
+              title="Return to Home Page"
+            >
+              GURUSHAKE
+            </h1>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <button 
                 onClick={() => setShowWelcome(true)} 
-                className="brand-welcome-btn"
-                title="Open Welcome & Quick Guide"
+                className="brand-home-btn"
+                title="Return to Home Page"
               >
-                <Sparkles size={11} />
-                <span>Guide</span>
+                <Home size={12} />
+                <span>Home</span>
               </button>
               <button
                 onClick={toggleSwapSides}
@@ -2238,6 +2258,13 @@ function App() {
               <span>ENGINE CONTROLS</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <button
+                onClick={() => setShowWelcome(true)}
+                className="panel-swap-btn"
+                title="Return to Home Page"
+              >
+                <Home size={13} />
+              </button>
               <button
                 onClick={toggleSwapSides}
                 className="panel-swap-btn"
