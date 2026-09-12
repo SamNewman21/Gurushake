@@ -562,6 +562,10 @@ function App() {
         audioEngine.pauseMedia()
         setIsMediaPlaying(false)
       }
+      if (isAudioEnabled) {
+        setIsAudioEnabled(false)
+        audioEngine.stop()
+      }
 
       const ok = await audioEngine.startMic((pitchHz) => {
         setDetectedMicFreq(pitchHz)
@@ -578,6 +582,19 @@ function App() {
   }
 
   // Sound System & Master EQ Handlers
+  const handleToggleTone = () => {
+    if (!isAudioEnabled) {
+      if (isMediaPlaying) {
+        audioEngine.pauseMedia()
+        setIsMediaPlaying(false)
+      }
+      setIsAudioEnabled(true)
+    } else {
+      setIsAudioEnabled(false)
+      audioEngine.stop()
+    }
+  }
+
   const handleToggleMute = () => {
     const next = !isMuted
     setIsMuted(next)
@@ -645,6 +662,10 @@ function App() {
     )
 
     if (res.success) {
+      if (isAudioEnabled) {
+        setIsAudioEnabled(false)
+        audioEngine.stop()
+      }
       setMediaFileName(file.name)
       setIsVideoFile(isVideo)
       setVideoSrc(res.objectUrl)
@@ -692,6 +713,10 @@ function App() {
       audioEngine.pauseMedia()
       setIsMediaPlaying(false)
     } else {
+      if (isAudioEnabled) {
+        setIsAudioEnabled(false)
+        audioEngine.stop()
+      }
       audioEngine.playMedia()
       setIsMediaPlaying(true)
     }
@@ -772,6 +797,10 @@ function App() {
       )
 
       if (engineRes.success) {
+        if (isAudioEnabled) {
+          setIsAudioEnabled(false)
+          audioEngine.stop()
+        }
         setIsMediaActive(true)
         audioEngine.playMedia()
         setIsMediaPlaying(true)
@@ -840,6 +869,10 @@ function App() {
   const handleEnterFromWelcome = (action: 'default' | '432hz' | 'mic' = 'default') => {
     setShowWelcome(false)
     if (action === '432hz') {
+      if (isMediaPlaying) {
+        audioEngine.pauseMedia()
+        setIsMediaPlaying(false)
+      }
       setBaseFrequency(432)
       setN(3)
       setM(3)
@@ -930,7 +963,7 @@ function App() {
                 {renderCardReorderHandle('left', 'card-media')}
                 <span className="card-title-text" style={{ color: isMediaActive ? '#a855f7' : undefined }}>
                   {isVideoFile ? <Video size={14} /> : <Music size={14} />}
-                  <span>{isVideoFile ? 'Synced Video Player' : 'Audio & Video Player'}</span>
+                  <span>{isVideoFile ? 'Synced Video' : 'Audio & Video'}</span>
                 </span>
               </div>
               <div className="card-header-right">
@@ -1683,7 +1716,7 @@ function App() {
                 {renderCardReorderHandle('right', 'card-volume')}
                 <span className="card-title-text">
                   <Sliders size={14} style={{ color: '#00f3ff' }} />
-                  <span>Sound System & Master EQ</span>
+                  <span>Sound System & EQ</span>
                 </span>
               </div>
               <div className="card-header-right">
@@ -1713,7 +1746,7 @@ function App() {
                       <span>{isMuted ? 'MUTED' : 'MUTE'}</span>
                     </button>
                     <button 
-                      onClick={() => setIsAudioEnabled(!isAudioEnabled)}
+                      onClick={handleToggleTone}
                       className={`toggle-badge ${isAudioEnabled ? 'active' : ''}`}
                       title="Turn Tone Generator On or Off"
                     >
