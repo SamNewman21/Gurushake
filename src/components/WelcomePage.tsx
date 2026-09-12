@@ -2,7 +2,7 @@ import React, { useEffect } from 'react'
 import { ArrowRight, X, Sparkles } from 'lucide-react'
 
 interface WelcomePageProps {
-  onEnter: (action?: 'default' | '432hz' | 'youtube' | 'mic') => void
+  onEnter: (action?: 'default' | '432hz' | 'mic') => void
   skipOnStartup?: boolean
   onToggleSkipOnStartup?: (skip: boolean) => void
 }

@@ -1,20 +1,46 @@
+export type SoundTimbre = 'sine' | 'warm' | 'triangle' | 'sawtooth';
+export type EqPreset = 'flat' | 'bass' | 'crystal' | 'warm';
+
 /**
- * AudioEngine handles the synthesis of resonant frequencies for Cymatics,
+ * AudioEngine handles high-fidelity harmonic synthesis for Cymatics,
+ * master 3-band equalization, studio dynamics limiting,
  * live microphone audio input and pitch detection,
- * browser tab/window audio streaming (YouTube, Spotify, etc.),
+ * browser tab/window audio streaming,
  * as well as Audio/Video file playback & real-time frequency analysis.
  */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private oscillator: OscillatorNode | null = null;
-  private gainNode: GainNode | null = null;
+  private warmOvertone2: OscillatorNode | null = null;
+  private warmGain2: GainNode | null = null;
+  private warmOvertone3: OscillatorNode | null = null;
+  private warmGain3: GainNode | null = null;
+
+  private synthGainNode: GainNode | null = null;
   private mediaGainNode: GainNode | null = null;
-  private recordingGainNode: GainNode | null = null;
-  private recordingCompressor: DynamicsCompressorNode | null = null;
+
+  // Master 3-Band Equalizer nodes
+  private lowFilter: BiquadFilterNode | null = null;
+  private midFilter: BiquadFilterNode | null = null;
+  private highFilter: BiquadFilterNode | null = null;
+  private masterLimiter: DynamicsCompressorNode | null = null;
+
+  // Master EQ gains in dB (-12 dB to +12 dB)
+  private lowGain: number = 0;
+  private midGain: number = 0;
+  private highGain: number = 0;
+
+  // Sound Timbre
+  private currentTimbre: SoundTimbre = 'warm';
+
+  // Volume & State
   private currentVolume: number = 0.15;
+  private isMuted: boolean = false;
   private recordingVolume: number = 1.0;
   private baseFrequency: number = 100;
   private streamDestination: MediaStreamAudioDestinationNode | null = null;
+  private recordingGainNode: GainNode | null = null;
+  private recordingCompressor: DynamicsCompressorNode | null = null;
 
   // Microphone stream & detection properties
   private micStream: MediaStream | null = null;
@@ -43,21 +69,52 @@ export class AudioEngine {
   private init() {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      this.gainNode = this.ctx.createGain();
+      this.synthGainNode = this.ctx.createGain();
       this.mediaGainNode = this.ctx.createGain();
       this.recordingGainNode = this.ctx.createGain();
       this.recordingCompressor = this.ctx.createDynamicsCompressor();
       this.streamDestination = this.ctx.createMediaStreamDestination();
-      
-      // Synth speaker connection (controlled by master volume)
-      this.gainNode.connect(this.ctx.destination);
-      this.gainNode.gain.value = this.currentVolume;
 
-      // Media (MP3 / Video / Tab) speaker connection (controlled by master volume)
-      this.mediaGainNode.connect(this.ctx.destination);
-      this.mediaGainNode.gain.value = this.currentVolume;
+      // Master 3-Band Equalizer Filters
+      this.lowFilter = this.ctx.createBiquadFilter();
+      this.lowFilter.type = 'lowshelf';
+      this.lowFilter.frequency.value = 120;
+      this.lowFilter.gain.value = this.lowGain;
 
-      // Dedicated Recording Bus: recordingGainNode -> limiter compressor -> streamDestination
+      this.midFilter = this.ctx.createBiquadFilter();
+      this.midFilter.type = 'peaking';
+      this.midFilter.frequency.value = 1000;
+      this.midFilter.Q.value = 1.0;
+      this.midFilter.gain.value = this.midGain;
+
+      this.highFilter = this.ctx.createBiquadFilter();
+      this.highFilter.type = 'highshelf';
+      this.highFilter.frequency.value = 7000;
+      this.highFilter.gain.value = this.highGain;
+
+      // Studio Master Limiter / Compressor (prevents digital clipping)
+      this.masterLimiter = this.ctx.createDynamicsCompressor();
+      this.masterLimiter.threshold.value = -0.5;
+      this.masterLimiter.knee.value = 4;
+      this.masterLimiter.ratio.value = 16;
+      this.masterLimiter.attack.value = 0.003;
+      this.masterLimiter.release.value = 0.15;
+
+      // Master Signal Routing:
+      // [synthGainNode + mediaGainNode] -> lowFilter -> midFilter -> highFilter -> masterLimiter -> speakers
+      const effectiveVol = this.isMuted ? 0 : this.currentVolume;
+      this.synthGainNode.gain.value = effectiveVol;
+      this.mediaGainNode.gain.value = effectiveVol;
+
+      this.synthGainNode.connect(this.lowFilter);
+      this.mediaGainNode.connect(this.lowFilter);
+      this.lowFilter.connect(this.midFilter);
+      this.midFilter.connect(this.highFilter);
+      this.highFilter.connect(this.masterLimiter);
+      this.masterLimiter.connect(this.ctx.destination);
+
+      // Dedicated HD Recording Bus (post-EQ):
+      // highFilter -> recordingGainNode -> recordingCompressor -> streamDestination
       this.recordingGainNode.gain.value = this.recordingVolume;
       this.recordingCompressor.threshold.value = -0.5;
       this.recordingCompressor.knee.value = 4;
@@ -65,6 +122,7 @@ export class AudioEngine {
       this.recordingCompressor.attack.value = 0.003;
       this.recordingCompressor.release.value = 0.15;
 
+      this.highFilter.connect(this.recordingGainNode);
       this.recordingGainNode.connect(this.recordingCompressor);
       this.recordingCompressor.connect(this.streamDestination);
     }
@@ -81,35 +139,115 @@ export class AudioEngine {
     this.init();
     if (!this.ctx) return;
 
-    if (this.oscillator) {
-      this.oscillator.stop();
-    }
+    this.stopOscillatorsImmediate();
 
+    const frequency = Math.max(20, this.baseFrequency * Math.sqrt(n * n + m * m));
+    const now = this.ctx.currentTime;
+
+    // Smooth 18ms anti-click attack envelope
+    const targetVol = this.isMuted ? 0 : this.currentVolume;
+    this.synthGainNode!.gain.cancelScheduledValues(now);
+    this.synthGainNode!.gain.setValueAtTime(0, now);
+    this.synthGainNode!.gain.linearRampToValueAtTime(targetVol, now + 0.018);
+
+    // Primary fundamental oscillator
     this.oscillator = this.ctx.createOscillator();
-    this.oscillator.type = 'sine';
+    this.oscillator.type = this.currentTimbre === 'warm' ? 'sine' : this.currentTimbre;
+    this.oscillator.frequency.setValueAtTime(frequency, now);
+    this.oscillator.connect(this.synthGainNode!);
+    this.oscillator.start(now);
 
-    const frequency = this.baseFrequency * Math.sqrt(n * n + m * m);
-    this.oscillator.frequency.setValueAtTime(frequency, this.ctx.currentTime);
+    // Harmonic warmth overtone synthesis (singing bowl / acoustic warmth)
+    if (this.currentTimbre === 'warm') {
+      // 2nd harmonic (octave higher, subtle 18% level)
+      this.warmOvertone2 = this.ctx.createOscillator();
+      this.warmOvertone2.type = 'sine';
+      this.warmOvertone2.frequency.setValueAtTime(frequency * 2, now);
+      this.warmGain2 = this.ctx.createGain();
+      this.warmGain2.gain.setValueAtTime(0.18, now);
+      this.warmOvertone2.connect(this.warmGain2);
+      this.warmGain2.connect(this.synthGainNode!);
+      this.warmOvertone2.start(now);
 
-    this.oscillator.connect(this.gainNode!);
-    if (this.recordingGainNode) {
-      this.oscillator.connect(this.recordingGainNode);
+      // 3rd harmonic (octave + fifth, subtle 6% level)
+      this.warmOvertone3 = this.ctx.createOscillator();
+      this.warmOvertone3.type = 'sine';
+      this.warmOvertone3.frequency.setValueAtTime(frequency * 3, now);
+      this.warmGain3 = this.ctx.createGain();
+      this.warmGain3.gain.setValueAtTime(0.06, now);
+      this.warmOvertone3.connect(this.warmGain3);
+      this.warmGain3.connect(this.synthGainNode!);
+      this.warmOvertone3.start(now);
     }
-    this.oscillator.start();
   }
 
   public updateFrequency(n: number, m: number) {
     if (!this.oscillator || !this.ctx) return;
-    const frequency = this.baseFrequency * Math.sqrt(n * n + m * m);
-    this.oscillator.frequency.exponentialRampToValueAtTime(frequency, this.ctx.currentTime + 0.1);
+    const frequency = Math.max(20, this.baseFrequency * Math.sqrt(n * n + m * m));
+    const now = this.ctx.currentTime;
+    this.oscillator.frequency.exponentialRampToValueAtTime(frequency, now + 0.08);
+
+    if (this.warmOvertone2) {
+      this.warmOvertone2.frequency.exponentialRampToValueAtTime(frequency * 2, now + 0.08);
+    }
+    if (this.warmOvertone3) {
+      this.warmOvertone3.frequency.exponentialRampToValueAtTime(frequency * 3, now + 0.08);
+    }
   }
 
   public stop() {
-    if (this.oscillator) {
-      this.oscillator.stop();
-      this.oscillator.disconnect();
-      this.oscillator = null;
+    if (!this.ctx || !this.synthGainNode) {
+      this.stopOscillatorsImmediate();
+      return;
     }
+    // Anti-click release envelope: 25ms fade-out before disconnecting
+    const now = this.ctx.currentTime;
+    this.synthGainNode.gain.cancelScheduledValues(now);
+    this.synthGainNode.gain.setValueAtTime(this.synthGainNode.gain.value, now);
+    this.synthGainNode.gain.linearRampToValueAtTime(0.0001, now + 0.025);
+
+    const oldOsc = this.oscillator;
+    const oldO2 = this.warmOvertone2;
+    const oldO3 = this.warmOvertone3;
+    const oldG2 = this.warmGain2;
+    const oldG3 = this.warmGain3;
+
+    this.oscillator = null;
+    this.warmOvertone2 = null;
+    this.warmGain2 = null;
+    this.warmOvertone3 = null;
+    this.warmGain3 = null;
+
+    setTimeout(() => {
+      try {
+        oldOsc?.stop();
+        oldOsc?.disconnect();
+        oldO2?.stop();
+        oldO2?.disconnect();
+        oldG2?.disconnect();
+        oldO3?.stop();
+        oldO3?.disconnect();
+        oldG3?.disconnect();
+      } catch {}
+    }, 30);
+  }
+
+  private stopOscillatorsImmediate() {
+    try {
+      this.oscillator?.stop();
+      this.oscillator?.disconnect();
+      this.warmOvertone2?.stop();
+      this.warmOvertone2?.disconnect();
+      this.warmGain2?.disconnect();
+      this.warmOvertone3?.stop();
+      this.warmOvertone3?.disconnect();
+      this.warmGain3?.disconnect();
+    } catch {}
+    this.oscillator = null;
+    this.warmOvertone2 = null;
+    this.warmGain2 = null;
+    this.warmOvertone3 = null;
+    this.warmGain3 = null;
   }
 
   public getFrequency(n: number, m: number): number {
@@ -118,14 +256,103 @@ export class AudioEngine {
 
   public setVolume(val: number) {
     this.currentVolume = Math.max(0, Math.min(1, val));
+    if (this.ctx && !this.isMuted) {
+      const target = this.currentVolume;
+      this.synthGainNode?.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+      this.mediaGainNode?.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  public getVolume(): number {
+    return this.currentVolume;
+  }
+
+  public setMuted(muted: boolean) {
+    this.isMuted = muted;
     if (this.ctx) {
-      if (this.gainNode) {
-        this.gainNode.gain.setTargetAtTime(this.currentVolume, this.ctx.currentTime, 0.05);
-      }
-      if (this.mediaGainNode) {
-        this.mediaGainNode.gain.setTargetAtTime(this.currentVolume, this.ctx.currentTime, 0.05);
+      const target = this.isMuted ? 0 : this.currentVolume;
+      this.synthGainNode?.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+      this.mediaGainNode?.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  public isSoundMuted(): boolean {
+    return this.isMuted;
+  }
+
+  // 3-Band Equalizer Controls (-15 dB to +15 dB)
+  public setLowGain(db: number) {
+    this.lowGain = Math.max(-15, Math.min(15, db));
+    if (this.ctx && this.lowFilter) {
+      this.lowFilter.gain.setTargetAtTime(this.lowGain, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  public setMidGain(db: number) {
+    this.midGain = Math.max(-15, Math.min(15, db));
+    if (this.ctx && this.midFilter) {
+      this.midFilter.gain.setTargetAtTime(this.midGain, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  public setHighGain(db: number) {
+    this.highGain = Math.max(-15, Math.min(15, db));
+    if (this.ctx && this.highFilter) {
+      this.highFilter.gain.setTargetAtTime(this.highGain, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  public getEqGains(): { low: number; mid: number; high: number } {
+    return { low: this.lowGain, mid: this.midGain, high: this.highGain };
+  }
+
+  public setTimbre(timbre: SoundTimbre) {
+    this.currentTimbre = timbre;
+    if (this.oscillator && this.ctx) {
+      if (timbre === 'warm') {
+        this.oscillator.type = 'sine';
+      } else {
+        this.oscillator.type = timbre;
+        if (this.warmGain2 && this.warmGain3) {
+          const now = this.ctx.currentTime;
+          this.warmGain2.gain.setTargetAtTime(0, now, 0.02);
+          this.warmGain3.gain.setTargetAtTime(0, now, 0.02);
+        }
       }
     }
+  }
+
+  public getTimbre(): SoundTimbre {
+    return this.currentTimbre;
+  }
+
+  public setEqPreset(preset: EqPreset) {
+    switch (preset) {
+      case 'flat':
+        this.setLowGain(0);
+        this.setMidGain(0);
+        this.setHighGain(0);
+        break;
+      case 'bass':
+        this.setLowGain(6);
+        this.setMidGain(-1);
+        this.setHighGain(2);
+        break;
+      case 'crystal':
+        this.setLowGain(-2);
+        this.setMidGain(2);
+        this.setHighGain(6);
+        break;
+      case 'warm':
+        this.setLowGain(4);
+        this.setMidGain(3);
+        this.setHighGain(-2);
+        break;
+    }
+  }
+
+  public resetEq() {
+    this.setEqPreset('flat');
   }
 
   public setRecordingVolume(val: number) {
@@ -500,108 +727,7 @@ export class AudioEngine {
     }
   }
 
-  /**
-   * Loads an audio or video stream from a URL (e.g. YouTube audio stream)
-   * for playback and real-time Chladni resonant frequency analysis.
-   */
-  public loadMediaUrl(
-    mediaUrl: string,
-    onPitchDetected: (freq: number, energy?: number) => void,
-    onTimeUpdate: (currentTime: number, duration: number) => void,
-    onEnded: () => void,
-    videoDomTarget?: HTMLVideoElement | null
-  ): { success: boolean; element: HTMLAudioElement | HTMLVideoElement | null } {
-    this.init();
-    if (!this.ctx) return { success: false, element: null };
 
-    this.stopMedia(); // Clean up previous media if any
-
-    try {
-      const elem = videoDomTarget ? videoDomTarget : new Audio();
-      elem.src = mediaUrl;
-      elem.crossOrigin = 'anonymous';
-
-      this.mediaElement = elem;
-      this.mediaSourceNode = this.ctx.createMediaElementSource(elem);
-      this.mediaAnalyserNode = this.ctx.createAnalyser();
-      this.mediaAnalyserNode.fftSize = 2048;
-      this.mediaAnalyserNode.smoothingTimeConstant = 0.75;
-
-      this.mediaSourceNode.connect(this.mediaAnalyserNode);
-      if (this.mediaGainNode) {
-        this.mediaAnalyserNode.connect(this.mediaGainNode);
-      } else {
-        this.mediaAnalyserNode.connect(this.ctx.destination);
-      }
-      if (this.recordingGainNode) {
-        this.mediaAnalyserNode.connect(this.recordingGainNode);
-      }
-
-      elem.ontimeupdate = () => {
-        onTimeUpdate(elem.currentTime, elem.duration || 0);
-      };
-
-      elem.onended = () => {
-        this.isMediaActive = false;
-        if (this.mediaAnimFrameId !== null) {
-          cancelAnimationFrame(this.mediaAnimFrameId);
-          this.mediaAnimFrameId = null;
-        }
-        onEnded();
-      };
-
-      this.isMediaActive = true;
-      let lastKnownGoodPitch = 0;
-      let lastUpdateTime = 0;
-      let silentFramesCount = 0;
-
-      const analyzeMediaPitch = () => {
-        if (!this.isMediaActive || !this.mediaAnalyserNode || !this.ctx || !this.mediaElement) return;
-
-        if (!this.mediaElement.paused && !this.mediaElement.ended) {
-          const { pitch, energy } = this.detectMusicalPitch(this.mediaAnalyserNode, this.ctx.sampleRate);
-          const now = performance.now();
-
-          if (pitch > 0) {
-            silentFramesCount = 0;
-
-            if (lastKnownGoodPitch === 0) {
-              lastKnownGoodPitch = pitch;
-            } else {
-              const ratio = pitch / lastKnownGoodPitch;
-              const isNoteChange = ratio > 1.25 || ratio < 0.8;
-              const smoothing = isNoteChange ? 0.45 : 0.22;
-              lastKnownGoodPitch = Math.round(lastKnownGoodPitch * (1 - smoothing) + pitch * smoothing);
-            }
-
-            if (now - lastUpdateTime >= 90) {
-              lastUpdateTime = now;
-              onPitchDetected(lastKnownGoodPitch, energy);
-            }
-          } else {
-            silentFramesCount++;
-            if (silentFramesCount > 75) {
-              if (lastKnownGoodPitch !== 0) {
-                lastKnownGoodPitch = 0;
-                onPitchDetected(0, 0);
-              }
-            } else if (lastKnownGoodPitch > 0 && (now - lastUpdateTime >= 90)) {
-              onPitchDetected(lastKnownGoodPitch, energy);
-            }
-          }
-        }
-
-        this.mediaAnimFrameId = requestAnimationFrame(analyzeMediaPitch);
-      };
-
-      analyzeMediaPitch();
-      return { success: true, element: elem };
-    } catch (err) {
-      console.error('Failed to load media URL in AudioEngine:', err);
-      this.stopMedia();
-      return { success: false, element: null };
-    }
-  }
 
 
   public playMedia() {

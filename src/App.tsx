@@ -1,10 +1,10 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Youtube, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { WelcomePage } from './components/WelcomePage'
-import { audioEngine } from './lib/AudioEngine'
+import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
 import { videoRecorder, VideoRecorder, type VideoQuality, type AspectRatio, type VideoFormat } from './lib/VideoRecorder'
 
 export interface SavedPreset {
@@ -84,7 +84,7 @@ function App() {
   const [m, setM] = useState(3)
   const [isPlaying, setIsPlaying] = useState(true)
   const [isAudioEnabled, setIsAudioEnabled] = useState(false)
-  const [volume, setVolume] = useState(0.1)
+  const [volume, setVolume] = useState(0.2)
   const [particleCount, setParticleCount] = useState(20000)
   const [baseFrequency, setBaseFrequency] = useState(100)
   const [particleColor, setParticleColor] = useState('#00f3ff')
@@ -94,11 +94,14 @@ function App() {
   const [isMicEnabled, setIsMicEnabled] = useState(false)
   const [detectedMicFreq, setDetectedMicFreq] = useState<number>(0)
 
-  // YouTube URL Visualizer state
-  const [youtubeUrl, setYoutubeUrl] = useState<string>('')
-  const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null)
-  const [isYtLoading, setIsYtLoading] = useState<boolean>(false)
-  const [ytError, setYtError] = useState<string | null>(null)
+  // Sound System & Master EQ state
+  const [isMuted, setIsMuted] = useState<boolean>(false)
+  const [soundTimbre, setSoundTimbre] = useState<SoundTimbre>('warm')
+  const [eqLow, setEqLow] = useState<number>(0)
+  const [eqMid, setEqMid] = useState<number>(0)
+  const [eqHigh, setEqHigh] = useState<number>(0)
+  const [activeEqPreset, setActiveEqPreset] = useState<EqPreset | 'custom'>('flat')
+
 
 
   // Media File Visualizer state
@@ -237,7 +240,6 @@ function App() {
       'card-freq': false,
       'card-media': false,
       'card-mic': false,
-      'card-yt': false,
       'card-export': false,
       'card-tone': false,
       'card-modes': false,
@@ -265,7 +267,7 @@ function App() {
     setCollapsedCards((prev) => {
       const next = { ...prev }
       const keys = panel === 'left' 
-        ? ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-export', 'card-tone', 'card-modes']
+        ? ['card-freq', 'card-media', 'card-mic', 'card-export', 'card-tone', 'card-modes']
         : ['card-color', 'card-density', 'card-board', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
       keys.forEach((k) => {
         next[k] = collapse
@@ -297,7 +299,7 @@ function App() {
   }
 
   // Card Order state with localStorage persistence
-  const DEFAULT_LEFT_CARDS = ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-export', 'card-tone', 'card-modes']
+  const DEFAULT_LEFT_CARDS = ['card-freq', 'card-media', 'card-mic', 'card-export', 'card-tone', 'card-modes']
   const DEFAULT_RIGHT_CARDS = ['card-color', 'card-density', 'card-board', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
 
   const [leftCardOrder, setLeftCardOrder] = useState<string[]>(() => {
@@ -611,78 +613,39 @@ function App() {
     }
   }
 
-  // YouTube URL Audio extraction & playback handler
-  const handleLoadYoutubeUrl = async (overrideUrl?: string) => {
-    const targetUrl = (overrideUrl || youtubeUrl).trim()
-    if (!targetUrl) {
-      setYtError('Please enter a YouTube video URL or ID')
-      return
+  // Sound System & Master EQ Handlers
+  const handleToggleMute = () => {
+    const next = !isMuted
+    setIsMuted(next)
+    audioEngine.setMuted(next)
+  }
+
+  const handleTimbreSelect = (timbre: SoundTimbre) => {
+    setSoundTimbre(timbre)
+    audioEngine.setTimbre(timbre)
+  }
+
+  const handleEqSlider = (band: 'low' | 'mid' | 'high', val: number) => {
+    setActiveEqPreset('custom')
+    if (band === 'low') {
+      setEqLow(val)
+      audioEngine.setLowGain(val)
+    } else if (band === 'mid') {
+      setEqMid(val)
+      audioEngine.setMidGain(val)
+    } else if (band === 'high') {
+      setEqHigh(val)
+      audioEngine.setHighGain(val)
     }
+  }
 
-    setYtError(null)
-    setIsYtLoading(true)
-
-    // Stop active mic if running
-    if (isMicEnabled) {
-      audioEngine.stopMic()
-      setIsMicEnabled(false)
-      setDetectedMicFreq(0)
-    }
-
-    try {
-      const res = await fetch(`/api/yt-load?url=${encodeURIComponent(targetUrl)}`)
-      const data = await res.json()
-
-      if (!data.success) {
-        throw new Error(data.error || 'Failed to extract YouTube audio')
-      }
-
-      setYoutubeVideoId(data.videoId)
-      setMediaFileName(data.title)
-
-      setIsVideoFile(false)
-      // Fetch audio as Blob and load via loadMediaFile for zero-latency, reliable playback
-      const audioRes = await fetch(data.audioUrl)
-      if (!audioRes.ok) {
-        throw new Error(`Failed to retrieve audio stream (${audioRes.status})`)
-      }
-      const audioBlob = await audioRes.blob()
-      const ext = audioBlob.type.includes('webm') ? 'webm' : 'm4a'
-      const audioFile = new File([audioBlob], `${data.title}.${ext}`, { type: audioBlob.type || 'audio/mp4' })
-
-      const engineRes = audioEngine.loadMediaFile(
-        audioFile,
-        (pitchHz) => {
-          setDetectedMediaFreq(pitchHz)
-          if (pitchHz > 0) {
-            handleAudioTrackPitch(pitchHz)
-          }
-        },
-        (time, dur) => {
-          setMediaCurrentTime(time)
-          if (dur > 0) setMediaDuration(dur)
-          else if (data.duration > 0) setMediaDuration(data.duration)
-        },
-        () => {
-          setIsMediaPlaying(false)
-          setDetectedMediaFreq(0)
-        }
-      )
-
-      if (engineRes.success) {
-        setIsMediaActive(true)
-        audioEngine.playMedia()
-        setIsMediaPlaying(true)
-        setYoutubeUrl('')
-      } else {
-        throw new Error('Could not initialize audio player')
-      }
-    } catch (err: any) {
-      console.error('YouTube load error:', err)
-      setYtError(err.message || 'Failed to load YouTube video')
-    } finally {
-      setIsYtLoading(false)
-    }
+  const handleApplyEqPreset = (preset: EqPreset) => {
+    setActiveEqPreset(preset)
+    audioEngine.setEqPreset(preset)
+    const gains = audioEngine.getEqGains()
+    setEqLow(gains.low)
+    setEqMid(gains.mid)
+    setEqHigh(gains.high)
   }
 
   // Core File Processing function
@@ -787,8 +750,6 @@ function App() {
     setVideoSrc('')
     setMediaFileName('')
     setDetectedMediaFreq(0)
-    setYoutubeVideoId(null)
-    setYtError(null)
   }
 
   // Video Recording & Export Handler
@@ -892,7 +853,7 @@ function App() {
     }
   }
 
-  const handleEnterFromWelcome = (action: 'default' | '432hz' | 'youtube' | 'mic' = 'default') => {
+  const handleEnterFromWelcome = (action: 'default' | '432hz' | 'mic' = 'default') => {
     setShowWelcome(false)
     if (action === '432hz') {
       setBaseFrequency(432)
@@ -901,10 +862,6 @@ function App() {
       setParticleColor('#00f3ff')
       setIsPlaying(true)
       setIsAudioEnabled(true)
-    } else if (action === 'youtube') {
-      const demoUrl = 'https://www.youtube.com/watch?v=Q3oItpVa9fs'
-      setYoutubeUrl(demoUrl)
-      handleLoadYoutubeUrl(demoUrl)
     } else if (action === 'mic') {
       handleToggleMic()
     }
@@ -989,7 +946,7 @@ function App() {
                 {renderCardReorderHandle('left', 'card-media')}
                 <span className="card-title-text" style={{ color: isMediaActive ? '#a855f7' : undefined }}>
                   {isVideoFile ? <Video size={14} /> : <Music size={14} />}
-                  <span>{isVideoFile ? 'Synced Video Visualizer' : 'Audio / Video Visualizer'}</span>
+                  <span>{isVideoFile ? 'Synced Video Player' : 'Audio & Video Player'}</span>
                 </span>
               </div>
               <div className="card-header-right">
@@ -1034,7 +991,7 @@ function App() {
                         <span className="media-filename" title={mediaFileName}>{mediaFileName}</span>
                         <div className="media-meta-row">
                           <span className="media-freq-indicator">
-                            {detectedMediaFreq > 0 ? `${detectedMediaFreq} Hz (${getNoteName(detectedMediaFreq)})` : 'Calculating...'}
+                            {detectedMediaFreq > 0 ? `♪ ${detectedMediaFreq} Hz (${getNoteName(detectedMediaFreq)})` : 'Analyzing...'}
                           </span>
                           <span className="media-time-indicator">
                             {formatTime(mediaCurrentTime)} / {formatTime(mediaDuration)}
@@ -1061,8 +1018,8 @@ function App() {
                         className={`media-ctrl-btn ${isMediaPlaying ? 'playing' : ''}`}
                         title={isMediaPlaying ? 'Pause File' : 'Play File'}
                       >
-                        {isMediaPlaying ? <Pause size={16} /> : <Play size={16} />}
-                        <span>{isMediaPlaying ? 'Pause' : 'Play'}</span>
+                        {isMediaPlaying ? <Pause size={15} /> : <Play size={15} />}
+                        <span>{isMediaPlaying ? 'PAUSE' : 'PLAY'}</span>
                       </button>
 
                       <button 
@@ -1070,7 +1027,7 @@ function App() {
                         className="media-close-btn"
                         title="Close File"
                       >
-                        <X size={16} />
+                        <X size={15} />
                       </button>
                     </div>
 
@@ -1147,124 +1104,6 @@ function App() {
                     <span className="mic-note-badge">{getNoteName(detectedMicFreq)}</span>
                   </div>
                 )}
-              </div>
-            )}
-          </section>
-        )
-
-      case 'card-yt':
-        return (
-          <section 
-            key="card-yt"
-            className={`yt-url-card ${collapsedCards['card-yt'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-yt' ? 'drag-over-card' : ''}`}
-            onDragOver={(e) => handleCardDragOver('card-yt', e)}
-            onDrop={(e) => handleCardDrop('left', 'card-yt', e)}
-          >
-            <div className="collapsible-card-header" onClick={() => toggleCard('card-yt')}>
-              <div className="card-header-left">
-                {renderCardReorderHandle('left', 'card-yt')}
-                <span className="card-title-text" style={{ color: '#ff0000' }}>
-                  <Youtube size={14} />
-                  <span>YouTube URL Visualizer</span>
-                </span>
-              </div>
-              <div className="card-header-right">
-                {renderCardReorderButtons('left', 'card-yt', index, total)}
-                {youtubeVideoId && (
-                  <span className="toggle-badge active" style={{ background: '#ff0000', borderColor: '#ff0000', color: '#ffffff', fontSize: '0.58rem' }}>
-                    ACTIVE
-                  </span>
-                )}
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-yt'] ? 'collapsed' : ''}`} />
-              </div>
-            </div>
-
-            {!collapsedCards['card-yt'] && (
-              <div className="card-body">
-                <form 
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    handleLoadYoutubeUrl()
-                  }}
-                  className="yt-input-row"
-                >
-                  <input
-                    type="text"
-                    placeholder="Paste YouTube URL..."
-                    value={youtubeUrl}
-                    onChange={(e) => {
-                      setYoutubeUrl(e.target.value)
-                      if (ytError) setYtError(null)
-                    }}
-                    className="yt-input"
-                    disabled={isYtLoading}
-                  />
-                  <button 
-                    type="submit" 
-                    className="yt-load-btn"
-                    disabled={isYtLoading || !youtubeUrl.trim()}
-                  >
-                    {isYtLoading ? (
-                      <>
-                        <RefreshCw size={13} className="animate-spin" />
-                        <span>LOAD</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play size={13} />
-                        <span>LOAD</span>
-                      </>
-                    )}
-                  </button>
-                </form>
-
-                {isYtLoading && (
-                  <div className="yt-status-msg yt-status-loading">
-                    <RefreshCw size={12} className="animate-spin" />
-                    <span>Extracting & loading YouTube audio...</span>
-                  </div>
-                )}
-
-                {ytError && (
-                  <div className="yt-status-msg yt-status-error">
-                    <X size={12} />
-                    <span>{ytError}</span>
-                  </div>
-                )}
-
-                <div className="yt-quick-chips">
-                  <span className="yt-chip-label">Quick Try:</span>
-                  <button
-                    type="button"
-                    className="yt-chip"
-                    onClick={() => {
-                      setYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
-                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
-                    }}
-                  >
-                    432Hz Sound
-                  </button>
-                  <button
-                    type="button"
-                    className="yt-chip"
-                    onClick={() => {
-                      setYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
-                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
-                    }}
-                  >
-                    Synth Pop
-                  </button>
-                  <button
-                    type="button"
-                    className="yt-chip"
-                    onClick={() => {
-                      setYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
-                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
-                    }}
-                  >
-                    Cymatics
-                  </button>
-                </div>
               </div>
             )}
           </section>
@@ -1932,7 +1771,7 @@ function App() {
         return (
           <section 
             key="card-volume"
-            className={`control-group ${collapsedCards['card-volume'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-volume' ? 'drag-over-card' : ''}`}
+            className={`control-group sound-system-card ${collapsedCards['card-volume'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-volume' ? 'drag-over-card' : ''}`}
             onDragOver={(e) => handleCardDragOver('card-volume', e)}
             onDrop={(e) => handleCardDrop('right', 'card-volume', e)}
           >
@@ -1940,14 +1779,14 @@ function App() {
               <div className="card-header-left">
                 {renderCardReorderHandle('right', 'card-volume')}
                 <span className="card-title-text">
-                  <Volume2 size={14} />
-                  <span>Master Volume</span>
+                  <Sliders size={14} style={{ color: '#00f3ff' }} />
+                  <span>Sound System & Master EQ</span>
                 </span>
               </div>
               <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-volume', index, total)}
-                <span className="card-collapsed-summary" style={{ color: isAudioEnabled ? '#00f3ff' : 'var(--text-dim)' }}>
-                  {isAudioEnabled ? `${Math.round(volume * 200)}%` : 'OFF'}
+                <span className="card-collapsed-summary" style={{ color: isMuted ? '#ff4d4d' : isAudioEnabled ? '#00f3ff' : 'var(--text-dim)' }}>
+                  {isMuted ? 'MUTED' : isAudioEnabled ? `${Math.round(volume * 100)}%` : 'OFF'}
                 </span>
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-volume'] ? 'collapsed' : ''}`} />
               </div>
@@ -1955,22 +1794,144 @@ function App() {
 
             {!collapsedCards['card-volume'] && (
               <div className="card-body">
-                <div className="control-header">
-                  <span className="control-label">Audio Engine Tone</span>
-                  <button 
-                    onClick={() => setIsAudioEnabled(!isAudioEnabled)}
-                    className={`toggle-badge ${isAudioEnabled ? 'active' : ''}`}
-                  >
-                    {isAudioEnabled ? 'AUDIO ON' : 'AUDIO OFF'}
-                  </button>
+                {/* Master Volume & Output Row */}
+                <div className="sound-header-row">
+                  <div className="sound-meta-left">
+                    <span className="control-label" style={{ fontSize: '0.65rem' }}>Master Volume</span>
+                    <span className="sound-vol-badge">{isMuted ? 'Muted' : `${Math.round(volume * 100)}%`}</span>
+                  </div>
+                  <div className="sound-header-actions">
+                    <button
+                      onClick={handleToggleMute}
+                      className={`sound-icon-btn ${isMuted ? 'muted' : ''}`}
+                      title={isMuted ? 'Unmute master audio' : 'Mute master audio'}
+                    >
+                      {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                      <span>{isMuted ? 'MUTED' : 'MUTE'}</span>
+                    </button>
+                    <button 
+                      onClick={() => setIsAudioEnabled(!isAudioEnabled)}
+                      className={`toggle-badge ${isAudioEnabled ? 'active' : ''}`}
+                      title="Turn Tone Generator On or Off"
+                    >
+                      {isAudioEnabled ? 'TONE ON' : 'TONE OFF'}
+                    </button>
+                  </div>
                 </div>
-                <input 
-                  type="range" min="0" max="0.5" step="0.01" 
-                  value={volume} 
-                  onChange={(e) => setVolume(parseFloat(e.target.value))} 
-                  disabled={!isAudioEnabled}
-                  style={{ opacity: isAudioEnabled ? 1 : 0.4 }}
-                />
+
+                {/* Master Volume Slider */}
+                <div className="sound-slider-wrapper">
+                  <input 
+                    type="range" min="0" max="1" step="0.01" 
+                    value={isMuted ? 0 : volume} 
+                    onChange={(e) => {
+                      if (isMuted) setIsMuted(false)
+                      setVolume(parseFloat(e.target.value))
+                    }} 
+                    className="sound-master-slider"
+                  />
+                </div>
+
+                {/* Timbre Selection Section */}
+                <div className="sound-section-divider">
+                  <span>SYNTHESIS TIMBRE</span>
+                </div>
+                <div className="timbre-chips-grid">
+                  {(
+                    [
+                      { id: 'warm', label: 'Warmth', desc: 'Harmonics' },
+                      { id: 'sine', label: 'Pure', desc: 'Sine Wave' },
+                      { id: 'triangle', label: 'Soft', desc: 'Triangle' },
+                      { id: 'sawtooth', label: 'Crisp', desc: 'Sawtooth' },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => handleTimbreSelect(t.id)}
+                      className={`timbre-chip ${soundTimbre === t.id ? 'active' : ''}`}
+                      title={`${t.label} Timbre (${t.desc})`}
+                    >
+                      <span className="timbre-chip-title">{t.label}</span>
+                      <span className="timbre-chip-sub">{t.desc}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* 3-Band Equalizer Section */}
+                <div className="sound-section-divider">
+                  <span>3-BAND MASTER EQUALIZER</span>
+                </div>
+
+                {/* EQ Presets Bar */}
+                <div className="eq-presets-bar">
+                  {(
+                    [
+                      { id: 'flat', label: 'Flat' },
+                      { id: 'bass', label: 'Bass Boost' },
+                      { id: 'crystal', label: 'Crystal' },
+                      { id: 'warm', label: 'Warm' },
+                    ] as const
+                  ).map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => handleApplyEqPreset(p.id)}
+                      className={`eq-preset-chip ${activeEqPreset === p.id ? 'active' : ''}`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* 3 Equalizer Sliders */}
+                <div className="eq-bands-container">
+                  {/* Bass Band */}
+                  <div className="eq-band-item">
+                    <div className="eq-band-header">
+                      <span className="eq-band-title">LOW (120 Hz)</span>
+                      <span className="eq-band-val">{eqLow > 0 ? `+${eqLow}` : eqLow} dB</span>
+                    </div>
+                    <input 
+                      type="range" min="-12" max="12" step="1" 
+                      value={eqLow} 
+                      onChange={(e) => handleEqSlider('low', parseInt(e.target.value, 10))}
+                      className="eq-band-slider bass"
+                    />
+                  </div>
+
+                  {/* Mid Band */}
+                  <div className="eq-band-item">
+                    <div className="eq-band-header">
+                      <span className="eq-band-title">MID (1 kHz)</span>
+                      <span className="eq-band-val">{eqMid > 0 ? `+${eqMid}` : eqMid} dB</span>
+                    </div>
+                    <input 
+                      type="range" min="-12" max="12" step="1" 
+                      value={eqMid} 
+                      onChange={(e) => handleEqSlider('mid', parseInt(e.target.value, 10))}
+                      className="eq-band-slider mid"
+                    />
+                  </div>
+
+                  {/* Treble Band */}
+                  <div className="eq-band-item">
+                    <div className="eq-band-header">
+                      <span className="eq-band-title">HIGH (7 kHz)</span>
+                      <span className="eq-band-val">{eqHigh > 0 ? `+${eqHigh}` : eqHigh} dB</span>
+                    </div>
+                    <input 
+                      type="range" min="-12" max="12" step="1" 
+                      value={eqHigh} 
+                      onChange={(e) => handleEqSlider('high', parseInt(e.target.value, 10))}
+                      className="eq-band-slider high"
+                    />
+                  </div>
+                </div>
+
+                {/* Studio Limiter / Dynamics Protector Footer Notice */}
+                <div className="eq-limiter-badge">
+                  <Zap size={11} className="limiter-icon" />
+                  <span>Master Studio Limiter Active • 0-Clip Protection</span>
+                </div>
               </div>
             )}
           </section>
@@ -2109,28 +2070,18 @@ function App() {
       </aside>
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
-      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''}`}>
-        {/* Synchronized Video Player Above Plate (File or YouTube URL) */}
-        {((isVideoFile && videoSrc) || youtubeVideoId) && (
+      <section className={`center-stage custom-scrollbar ${(isVideoFile && videoSrc) ? 'with-video' : ''}`}>
+        {/* Synchronized Video Player Above Plate */}
+        {(isVideoFile && videoSrc) && (
           <div className="stage-video-card">
             <div className="stage-video-header">
               <div className="stage-video-title">
-                {youtubeVideoId ? (
-                  <Youtube size={15} style={{ color: '#ff0000' }} />
-                ) : (
-                  <Video size={15} style={{ color: '#a855f7' }} />
-                )}
+                <Video size={15} style={{ color: '#a855f7' }} />
                 <span>{mediaFileName}</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span 
-                  className="stage-video-badge" 
-                  style={{ 
-                    borderColor: youtubeVideoId ? '#ff0000' : undefined, 
-                    color: youtubeVideoId ? '#ff0000' : undefined 
-                  }}
-                >
-                  {youtubeVideoId ? 'YOUTUBE AUDIO' : 'SYNCED TO CYMATICS'}
+                <span className="stage-video-badge">
+                  SYNCED TO CYMATICS
                 </span>
                 <button 
                   onClick={handleCloseMedia}
@@ -2142,78 +2093,13 @@ function App() {
               </div>
             </div>
 
-            {youtubeVideoId ? (
-              <div 
-                style={{ 
-                  position: 'relative', 
-                  width: '100%', 
-                  aspectRatio: '16/9', 
-                  maxHeight: '230px', 
-                  borderRadius: '10px', 
-                  overflow: 'hidden', 
-                  background: '#09090e', 
-                  border: '1px solid rgba(255, 0, 0, 0.25)' 
-                }}
-              >
-                <img 
-                  src={`https://i.ytimg.com/vi/${youtubeVideoId}/hqdefault.jpg`} 
-                  alt={mediaFileName} 
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.85 }} 
-                />
-                <div 
-                  style={{ 
-                    position: 'absolute', 
-                    inset: 0, 
-                    background: 'linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.2) 60%, transparent 100%)', 
-                    display: 'flex', 
-                    alignItems: 'flex-end', 
-                    padding: '0.85rem' 
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}>
-                    <button 
-                      onClick={toggleMediaPlay} 
-                      style={{ 
-                        background: '#ff0000', 
-                        border: 'none', 
-                        borderRadius: '50%', 
-                        width: '40px', 
-                        height: '40px', 
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        justifyContent: 'center', 
-                        cursor: 'pointer', 
-                        color: '#fff', 
-                        boxShadow: '0 4px 15px rgba(255,0,0,0.5)',
-                        flexShrink: 0
-                      }}
-                      title={isMediaPlaying ? 'Pause' : 'Play'}
-                    >
-                      {isMediaPlaying ? <Pause size={18} /> : <Play size={18} style={{ marginLeft: '2px' }} />}
-                    </button>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ color: '#fff', fontSize: '0.85rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {mediaFileName}
-                      </div>
-                      <div style={{ color: '#aaa', fontSize: '0.72rem', display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '2px' }}>
-                        <span>{formatTime(mediaCurrentTime)} / {formatTime(mediaDuration)}</span>
-                        {detectedMediaFreq > 0 && (
-                          <span style={{ color: '#22c55e', fontWeight: 600 }}>• {detectedMediaFreq} Hz ({getNoteName(detectedMediaFreq)})</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <video
-                ref={stageVideoRef}
-                src={videoSrc || undefined}
-                className="stage-video-elem"
-                playsInline
-                onClick={toggleMediaPlay}
-              />
-            )}
+            <video
+              ref={stageVideoRef}
+              src={videoSrc || undefined}
+              className="stage-video-elem"
+              playsInline
+              onClick={toggleMediaPlay}
+            />
           </div>
         )}
 
