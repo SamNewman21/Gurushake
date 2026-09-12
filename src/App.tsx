@@ -1,11 +1,10 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Download, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { WelcomePage } from './components/WelcomePage'
 import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
-import { videoRecorder, VideoRecorder, type VideoQuality, type AspectRatio, type VideoFormat } from './lib/VideoRecorder'
 
 export interface SavedPreset {
   id: string
@@ -102,7 +101,11 @@ function App() {
   const [eqHigh, setEqHigh] = useState<number>(0)
   const [activeEqPreset, setActiveEqPreset] = useState<EqPreset | 'custom'>('flat')
 
-
+  // YouTube URL Visualizer state
+  const [youtubeUrl, setYoutubeUrl] = useState<string>('')
+  const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null)
+  const [isYtLoading, setIsYtLoading] = useState<boolean>(false)
+  const [ytError, setYtError] = useState<string | null>(null)
 
   // Media File Visualizer state
   const [mediaFileName, setMediaFileName] = useState<string>('')
@@ -114,44 +117,6 @@ function App() {
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false)
   const [isVideoFile, setIsVideoFile] = useState<boolean>(false)
   const [videoSrc, setVideoSrc] = useState<string>('')
-
-  // Video Recording & Export state
-  const [isRecording, setIsRecording] = useState<boolean>(false)
-  const [recordingSeconds, setRecordingSeconds] = useState<number>(0)
-  const [recordQuality, setRecordQuality] = useState<VideoQuality>(() => {
-    return (localStorage.getItem('gurushake_rec_quality') as VideoQuality) || '1080p'
-  })
-  const [recordAspect, setRecordAspect] = useState<AspectRatio>(() => {
-    return (localStorage.getItem('gurushake_rec_aspect') as AspectRatio) || '1:1'
-  })
-  const [recordOverlay, setRecordOverlay] = useState<boolean>(() => {
-    const saved = localStorage.getItem('gurushake_rec_overlay')
-    return saved !== null ? saved === 'true' : true
-  })
-  const [recordFormat, setRecordFormat] = useState<VideoFormat>(() => {
-    return (localStorage.getItem('gurushake_rec_format') as VideoFormat) || 'webm'
-  })
-
-  // Recording Volume state (0.0 to 1.5, default 1.0 = 100%)
-  const [recordingVolume, setRecordingVolume] = useState<number>(() => {
-    const saved = localStorage.getItem('gurushake_rec_volume')
-    return saved !== null ? parseFloat(saved) : 1.0
-  })
-
-  // Sync recording volume with AudioEngine
-  useEffect(() => {
-    audioEngine.setRecordingVolume(recordingVolume)
-  }, [recordingVolume])
-
-  const handleRecordingVolumeChange = (val: number) => {
-    const clamped = Math.max(0, Math.min(1.5, Math.round(val * 100) / 100))
-    setRecordingVolume(clamped)
-    try {
-      localStorage.setItem('gurushake_rec_volume', clamped.toString())
-    } catch (e) {
-      console.error(e)
-    }
-  }
 
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
@@ -240,7 +205,7 @@ function App() {
       'card-freq': false,
       'card-media': false,
       'card-mic': false,
-      'card-export': false,
+      'card-yt': false,
       'card-tone': false,
       'card-modes': false,
       'card-color': false,
@@ -267,7 +232,7 @@ function App() {
     setCollapsedCards((prev) => {
       const next = { ...prev }
       const keys = panel === 'left' 
-        ? ['card-freq', 'card-media', 'card-mic', 'card-export', 'card-tone', 'card-modes']
+        ? ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-tone', 'card-modes']
         : ['card-color', 'card-density', 'card-board', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
       keys.forEach((k) => {
         next[k] = collapse
@@ -299,7 +264,7 @@ function App() {
   }
 
   // Card Order state with localStorage persistence
-  const DEFAULT_LEFT_CARDS = ['card-freq', 'card-media', 'card-mic', 'card-export', 'card-tone', 'card-modes']
+  const DEFAULT_LEFT_CARDS = ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-tone', 'card-modes']
   const DEFAULT_RIGHT_CARDS = ['card-color', 'card-density', 'card-board', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
 
   const [leftCardOrder, setLeftCardOrder] = useState<string[]>(() => {
@@ -493,7 +458,6 @@ function App() {
     return () => {
       audioEngine.stopMic()
       audioEngine.stopMedia()
-      videoRecorder.stopRecording()
     }
   }, [])
 
@@ -739,10 +703,6 @@ function App() {
   }
 
   const handleCloseMedia = () => {
-    if (isRecording) {
-      videoRecorder.stopRecording()
-      setIsRecording(false)
-    }
     audioEngine.stopMedia()
     setIsMediaActive(false)
     setIsMediaPlaying(false)
@@ -750,56 +710,80 @@ function App() {
     setVideoSrc('')
     setMediaFileName('')
     setDetectedMediaFreq(0)
+    setYoutubeVideoId(null)
+    setYtError(null)
   }
 
-  // Video Recording & Export Handler
-  const toggleRecording = () => {
-    if (isRecording) {
-      videoRecorder.stopRecording()
-      setIsRecording(false)
-    } else {
-      if (!cymaticsCanvasRef.current) {
-        alert('Cymatics canvas is not ready.')
-        return
+  // YouTube URL Audio extraction & playback handler
+  const handleLoadYoutubeUrl = async (overrideUrl?: string) => {
+    const targetUrl = (overrideUrl || youtubeUrl).trim()
+    if (!targetUrl) {
+      setYtError('Please enter a YouTube video URL or ID')
+      return
+    }
+
+    setYtError(null)
+    setIsYtLoading(true)
+
+    // Stop active mic if running
+    if (isMicEnabled) {
+      audioEngine.stopMic()
+      setIsMicEnabled(false)
+      setDetectedMicFreq(0)
+    }
+
+    try {
+      const res = await fetch(`/api/yt-load?url=${encodeURIComponent(targetUrl)}`)
+      const data = await res.json()
+
+      if (!data.success) {
+        throw new Error(data.error || 'Failed to extract YouTube audio')
       }
 
-      // Ensure audio is playing if media exists
-      if (isMediaActive && !isMediaPlaying) {
+      setYoutubeVideoId(data.videoId)
+      setMediaFileName(data.title)
+      setIsVideoFile(false)
+
+      const audioRes = await fetch(data.audioUrl)
+      if (!audioRes.ok) {
+        throw new Error(`Failed to retrieve audio stream (${audioRes.status})`)
+      }
+      const audioBlob = await audioRes.blob()
+      const ext = audioBlob.type.includes('webm') ? 'webm' : 'm4a'
+      const audioFile = new File([audioBlob], `${data.title}.${ext}`, { type: audioBlob.type || 'audio/mp4' })
+
+      const engineRes = audioEngine.loadMediaFile(
+        audioFile,
+        (pitchHz) => {
+          setDetectedMediaFreq(pitchHz)
+          if (pitchHz > 0) {
+            handleAudioTrackPitch(pitchHz)
+          }
+        },
+        (time, dur) => {
+          setMediaCurrentTime(time)
+          if (dur > 0) setMediaDuration(dur)
+          else if (data.duration > 0) setMediaDuration(data.duration)
+        },
+        () => {
+          setIsMediaPlaying(false)
+          setDetectedMediaFreq(0)
+        }
+      )
+
+      if (engineRes.success) {
+        setIsMediaActive(true)
         audioEngine.playMedia()
         setIsMediaPlaying(true)
-      } else if (!isMediaActive && !isPlaying && isAudioEnabled) {
-        audioEngine.start(n, m)
-      }
-
-      const audioStream = audioEngine.getAudioDestinationStream()
-
-      const started = videoRecorder.startRecording({
-        cymaticsCanvas: cymaticsCanvasRef.current,
-        audioStream,
-        frequency: resonantFrequency,
-        noteName: getNoteName(resonantFrequency),
-        quality: recordQuality,
-        aspectRatio: recordAspect,
-        format: recordFormat,
-        showOverlay: recordOverlay,
-        onProgress: (sec) => {
-          setRecordingSeconds(sec)
-        },
-        onComplete: (blob, ext = 'webm') => {
-          const aspectSlug = recordAspect.replace(':', 'x')
-          const filename = `gurushake-${recordQuality}-${aspectSlug}-${Date.now()}.${ext}`
-          VideoRecorder.downloadBlob(blob, filename)
-          setIsRecording(false)
-          setRecordingSeconds(0)
-        }
-      })
-
-      if (started) {
-        setIsRecording(true)
-        setRecordingSeconds(0)
+        setYoutubeUrl('')
       } else {
-        alert('Failed to start video recording. Please check browser permissions.')
+        throw new Error('Could not initialize audio player')
       }
+    } catch (err: any) {
+      console.error('YouTube load error:', err)
+      setYtError(err.message || 'Failed to load YouTube video')
+    } finally {
+      setIsYtLoading(false)
     }
   }
 
@@ -1030,27 +1014,6 @@ function App() {
                         <X size={15} />
                       </button>
                     </div>
-
-                    {/* Integrated Quick Export Button for Synced Audio/Video */}
-                    <div className="media-export-action-divider" />
-                    <button
-                      onClick={toggleRecording}
-                      className={`record-export-btn ${isRecording ? 'recording' : ''}`}
-                      title={isRecording ? 'Stop and download HD video' : 'Record this synced media file with Cymatics'}
-                      style={{ marginTop: '0.2rem' }}
-                    >
-                      {isRecording ? (
-                        <>
-                          <span className="recording-dot" />
-                          <span>STOP & DOWNLOAD ({formatTime(recordingSeconds)})</span>
-                        </>
-                      ) : (
-                        <>
-                          <Download size={14} />
-                          <span>RECORD {recordQuality.toUpperCase()} VIDEO</span>
-                        </>
-                      )}
-                    </button>
                   </div>
                 )}
               </div>
@@ -1109,179 +1072,119 @@ function App() {
           </section>
         )
 
-      case 'card-export':
+      case 'card-yt':
         return (
           <section 
-            key="card-export"
-            className={`export-card ${isRecording ? 'recording' : ''} ${collapsedCards['card-export'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-export' ? 'drag-over-card' : ''}`}
-            onDragOver={(e) => handleCardDragOver('card-export', e)}
-            onDrop={(e) => handleCardDrop('left', 'card-export', e)}
+            key="card-yt"
+            className={`yt-url-card ${collapsedCards['card-yt'] ? 'is-collapsed' : ''} ${dragOverCardId === 'card-yt' ? 'drag-over-card' : ''}`}
+            onDragOver={(e) => handleCardDragOver('card-yt', e)}
+            onDrop={(e) => handleCardDrop('left', 'card-yt', e)}
           >
-            <div className="collapsible-card-header" onClick={() => toggleCard('card-export')}>
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-yt')}>
               <div className="card-header-left">
-                {renderCardReorderHandle('left', 'card-export')}
-                <span className="card-title-text" style={{ color: isRecording ? '#ef4444' : '#00f3ff' }}>
-                  <Video size={14} className={isRecording ? 'animate-pulse' : ''} />
-                  <span>HD Video Export</span>
+                {renderCardReorderHandle('left', 'card-yt')}
+                <span className="card-title-text" style={{ color: '#ff0000' }}>
+                  <Youtube size={14} />
+                  <span>YouTube URL Visualizer</span>
                 </span>
               </div>
               <div className="card-header-right">
-                {renderCardReorderButtons('left', 'card-export', index, total)}
-                <span className="control-label" style={{ fontSize: '0.62rem', color: '#00f3ff', fontWeight: 700 }}>
-                  {isRecording ? `REC ${formatTime(recordingSeconds)}` : `${recordQuality.toUpperCase()} • 60 FPS`}
-                </span>
-                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-export'] ? 'collapsed' : ''}`} />
+                {renderCardReorderButtons('left', 'card-yt', index, total)}
+                {youtubeVideoId && (
+                  <span className="toggle-badge active" style={{ background: '#ff0000', borderColor: '#ff0000', color: '#ffffff', fontSize: '0.58rem' }}>
+                    ACTIVE
+                  </span>
+                )}
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-yt'] ? 'collapsed' : ''}`} />
               </div>
             </div>
 
-            {!collapsedCards['card-export'] && (
+            {!collapsedCards['card-yt'] && (
               <div className="card-body">
-                {/* Quality Selector */}
-                <div className="export-setting-group">
-                  <div className="control-header">
-                    <span className="control-label">Video Quality</span>
-                    <span className="control-val" style={{ color: '#00f3ff' }}>{recordQuality.toUpperCase()}</span>
-                  </div>
-                  <div className="quality-pill-group">
-                    {(['720p', '1080p', '4k'] as VideoQuality[]).map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        className={`quality-pill ${recordQuality === q ? 'active' : ''}`}
-                        onClick={() => {
-                          setRecordQuality(q)
-                          try { localStorage.setItem('gurushake_rec_quality', q) } catch (e) { console.error(e) }
-                        }}
-                        disabled={isRecording}
-                      >
-                        {q.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Aspect Ratio Selector */}
-                <div className="export-setting-group">
-                  <div className="control-header">
-                    <span className="control-label">Aspect Ratio</span>
-                    <span className="control-val">{recordAspect}</span>
-                  </div>
-                  <div className="quality-pill-group">
-                    {(['1:1', '16:9', '9:16'] as AspectRatio[]).map((aspect) => (
-                      <button
-                        key={aspect}
-                        type="button"
-                        className={`quality-pill ${recordAspect === aspect ? 'active' : ''}`}
-                        onClick={() => {
-                          setRecordAspect(aspect)
-                          try { localStorage.setItem('gurushake_rec_aspect', aspect) } catch (e) { console.error(e) }
-                        }}
-                        disabled={isRecording}
-                      >
-                        {aspect}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Watermark & Format row */}
-                <div className="export-setting-group">
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
-                    <span className="control-label">Format</span>
-                    <div className="format-toggle-group">
-                      {(['webm', 'mp4'] as VideoFormat[]).map((fmt) => (
-                        <button
-                          key={fmt}
-                          type="button"
-                          className={`format-pill ${recordFormat === fmt ? 'active' : ''}`}
-                          onClick={() => {
-                            setRecordFormat(fmt)
-                            try { localStorage.setItem('gurushake_rec_format', fmt) } catch (e) { console.error(e) }
-                          }}
-                          disabled={isRecording}
-                        >
-                          {fmt.toUpperCase()}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span className="control-label">Branding Overlay</span>
-                    <button
-                      type="button"
-                      className={`toggle-badge ${recordOverlay ? 'active' : ''}`}
-                      onClick={() => {
-                        const next = !recordOverlay
-                        setRecordOverlay(next)
-                        try { localStorage.setItem('gurushake_rec_overlay', next.toString()) } catch (e) { console.error(e) }
-                      }}
-                      disabled={isRecording}
-                      style={{ fontSize: '0.62rem' }}
-                    >
-                      {recordOverlay ? 'WATERMARK ON' : 'CLEAN (OFF)'}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Recording Audio Volume Control */}
-                <div className="export-setting-group">
-                  <div className="control-header">
-                    <span className="control-label">Recording Audio Volume</span>
-                    <span className="control-val" style={{ color: recordingVolume === 0 ? '#ef4444' : '#00f3ff' }}>
-                      {recordingVolume === 0 ? 'Muted (0%)' : `${Math.round(recordingVolume * 100)}%`}
-                    </span>
-                  </div>
-                  <div className="rec-vol-slider-row">
-                    <input
-                      type="range"
-                      min="0"
-                      max="1.5"
-                      step="0.05"
-                      value={recordingVolume}
-                      onChange={(e) => handleRecordingVolumeChange(parseFloat(e.target.value))}
-                      className="rec-vol-slider"
-                      title="Adjust the audio volume of the exported video file (0% to 150%)"
-                    />
-                  </div>
-                  <div className="quality-pill-group" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-                    {[
-                      { label: 'Mute', val: 0 },
-                      { label: '50%', val: 0.5 },
-                      { label: '100%', val: 1.0 },
-                      { label: '150%', val: 1.5 },
-                    ].map((item) => (
-                      <button
-                        key={item.label}
-                        type="button"
-                        className={`quality-pill ${Math.abs(recordingVolume - item.val) < 0.01 ? 'active' : ''}`}
-                        onClick={() => handleRecordingVolumeChange(item.val)}
-                        disabled={isRecording}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Main Record Action Button */}
-                <button
-                  onClick={toggleRecording}
-                  className={`record-export-btn ${isRecording ? 'recording' : ''}`}
-                  title={isRecording ? 'Stop and download HD video' : 'Start recording the Cymatics board in high definition'}
+                <form 
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    handleLoadYoutubeUrl()
+                  }}
+                  className="yt-input-row"
                 >
-                  {isRecording ? (
-                    <>
-                      <span className="recording-dot" />
-                      <span>STOP & DOWNLOAD ({formatTime(recordingSeconds)})</span>
-                    </>
-                  ) : (
-                    <>
-                      <Download size={14} />
-                      <span>RECORD & EXPORT {recordQuality.toUpperCase()}</span>
-                    </>
-                  )}
-                </button>
+                  <input
+                    type="text"
+                    placeholder="Paste YouTube URL..."
+                    value={youtubeUrl}
+                    onChange={(e) => {
+                      setYoutubeUrl(e.target.value)
+                      if (ytError) setYtError(null)
+                    }}
+                    className="yt-input"
+                    disabled={isYtLoading}
+                  />
+                  <button 
+                    type="submit" 
+                    className="yt-load-btn"
+                    disabled={isYtLoading || !youtubeUrl.trim()}
+                  >
+                    {isYtLoading ? (
+                      <>
+                        <RefreshCw size={13} className="animate-spin" />
+                        <span>LOAD</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play size={13} />
+                        <span>LOAD</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {isYtLoading && (
+                  <div className="yt-status-msg yt-status-loading">
+                    <RefreshCw size={12} className="animate-spin" />
+                    <span>Extracting & loading YouTube audio...</span>
+                  </div>
+                )}
+
+                {ytError && (
+                  <div className="yt-status-msg yt-status-error">
+                    <X size={12} />
+                    <span>{ytError}</span>
+                  </div>
+                )}
+
+                <div className="yt-quick-chips">
+                  <span className="yt-chip-label">Quick Try:</span>
+                  <button
+                    type="button"
+                    className="yt-chip"
+                    onClick={() => {
+                      setYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
+                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
+                    }}
+                  >
+                    432Hz Sound
+                  </button>
+                  <button
+                    type="button"
+                    className="yt-chip"
+                    onClick={() => {
+                      setYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+                    }}
+                  >
+                    Synth Pop
+                  </button>
+                  <button
+                    type="button"
+                    className="yt-chip"
+                    onClick={() => {
+                      setYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
+                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
+                    }}
+                  >
+                    Cymatics
+                  </button>
+                </div>
               </div>
             )}
           </section>
@@ -2070,18 +1973,28 @@ function App() {
       </aside>
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
-      <section className={`center-stage custom-scrollbar ${(isVideoFile && videoSrc) ? 'with-video' : ''}`}>
-        {/* Synchronized Video Player Above Plate */}
-        {(isVideoFile && videoSrc) && (
+      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''}`}>
+        {/* Synchronized Video Player Above Plate (File or YouTube URL) */}
+        {((isVideoFile && videoSrc) || youtubeVideoId) && (
           <div className="stage-video-card">
             <div className="stage-video-header">
               <div className="stage-video-title">
-                <Video size={15} style={{ color: '#a855f7' }} />
+                {youtubeVideoId ? (
+                  <Youtube size={15} style={{ color: '#ff0000' }} />
+                ) : (
+                  <Video size={15} style={{ color: '#a855f7' }} />
+                )}
                 <span>{mediaFileName}</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span className="stage-video-badge">
-                  SYNCED TO CYMATICS
+                <span 
+                  className="stage-video-badge" 
+                  style={{ 
+                    borderColor: youtubeVideoId ? '#ff0000' : undefined, 
+                    color: youtubeVideoId ? '#ff0000' : undefined 
+                  }}
+                >
+                  {youtubeVideoId ? 'YOUTUBE AUDIO' : 'SYNCED TO CYMATICS'}
                 </span>
                 <button 
                   onClick={handleCloseMedia}
@@ -2093,13 +2006,78 @@ function App() {
               </div>
             </div>
 
-            <video
-              ref={stageVideoRef}
-              src={videoSrc || undefined}
-              className="stage-video-elem"
-              playsInline
-              onClick={toggleMediaPlay}
-            />
+            {youtubeVideoId ? (
+              <div 
+                style={{ 
+                  position: 'relative', 
+                  width: '100%', 
+                  aspectRatio: '16/9', 
+                  maxHeight: '230px', 
+                  borderRadius: '10px', 
+                  overflow: 'hidden', 
+                  background: '#09090e', 
+                  border: '1px solid rgba(255, 0, 0, 0.25)' 
+                }}
+              >
+                <img 
+                  src={`https://i.ytimg.com/vi/${youtubeVideoId}/hqdefault.jpg`} 
+                  alt={mediaFileName} 
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.85 }} 
+                />
+                <div 
+                  style={{ 
+                    position: 'absolute', 
+                    inset: 0, 
+                    background: 'linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.2) 60%, transparent 100%)', 
+                    display: 'flex', 
+                    alignItems: 'flex-end', 
+                    padding: '0.85rem' 
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}>
+                    <button 
+                      onClick={toggleMediaPlay} 
+                      style={{ 
+                        background: '#ff0000', 
+                        border: 'none', 
+                        borderRadius: '50%', 
+                        width: '40px', 
+                        height: '40px', 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        justifyContent: 'center', 
+                        cursor: 'pointer', 
+                        color: '#fff', 
+                        boxShadow: '0 4px 15px rgba(255,0,0,0.5)',
+                        flexShrink: 0
+                      }}
+                      title={isMediaPlaying ? 'Pause' : 'Play'}
+                    >
+                      {isMediaPlaying ? <Pause size={18} /> : <Play size={18} style={{ marginLeft: '2px' }} />}
+                    </button>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ color: '#fff', fontSize: '0.85rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {mediaFileName}
+                      </div>
+                      <div style={{ color: '#aaa', fontSize: '0.72rem', display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '2px' }}>
+                        <span>{formatTime(mediaCurrentTime)} / {formatTime(mediaDuration)}</span>
+                        {detectedMediaFreq > 0 && (
+                          <span style={{ color: '#22c55e', fontWeight: 600 }}>• {detectedMediaFreq} Hz ({getNoteName(detectedMediaFreq)})</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <video
+                ref={stageVideoRef}
+                src={videoSrc || undefined}
+                className="stage-video-elem"
+                playsInline
+                onClick={toggleMediaPlay}
+              />
+            )}
           </div>
         )}
 
