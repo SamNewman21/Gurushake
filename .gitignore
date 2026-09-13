@@ -26,4 +26,5 @@ dist-ssr
 # Cache and yt-dlp binary
 .cache
 bin/
+cloudflared.yml
 
