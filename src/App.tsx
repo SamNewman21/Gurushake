@@ -24,7 +24,7 @@ const DEFAULT_PRESETS: SavedPreset[] = [
     n: 3,
     m: 3,
     baseFrequency: 432,
-    particleColor: '#00f3ff',
+    particleColor: '#081191',
     particleCount: 30000,
     createdAt: Date.now() - 20000,
   },
@@ -34,7 +34,7 @@ const DEFAULT_PRESETS: SavedPreset[] = [
     n: 5,
     m: 5,
     baseFrequency: 528,
-    particleColor: '#ffcc00',
+    particleColor: '#9d9806',
     particleCount: 40000,
     createdAt: Date.now() - 10000,
   },
@@ -44,20 +44,20 @@ const DEFAULT_PRESETS: SavedPreset[] = [
     n: 2,
     m: 4,
     baseFrequency: 40,
-    particleColor: '#ff0077',
+    particleColor: '#910808',
     particleCount: 25000,
     createdAt: Date.now(),
   },
 ]
 
 const COLOR_PRESETS = [
-  { name: 'White', hex: '#ffffff' },
-  { name: 'Cyan', hex: '#00f3ff' },
-  { name: 'Emerald', hex: '#00ff88' },
-  { name: 'Magenta', hex: '#ff0077' },
-  { name: 'Gold', hex: '#ffcc00' },
-  { name: 'Purple', hex: '#a855f7' },
-  { name: 'Electric Blue', hex: '#3b82f6' },
+  { name: 'Crimson', hex: '#910808' },
+  { name: 'Magenta', hex: '#91085f' },
+  { name: 'Violet', hex: '#310891' },
+  { name: 'Cobalt', hex: '#081191' },
+  { name: 'Emerald', hex: '#189108' },
+  { name: 'Amber', hex: '#9d9806' },
+  { name: 'Rust', hex: '#9d3306' },
 ]
 
 // Convert Hz to Musical Note Name
@@ -86,7 +86,7 @@ function App() {
   const [volume, setVolume] = useState(0.2)
   const [particleCount, setParticleCount] = useState(20000)
   const [baseFrequency, setBaseFrequency] = useState(100)
-  const [particleColor, setParticleColor] = useState('#00f3ff')
+  const [particleColor, setParticleColor] = useState('#910808')
   const [freqInputStr, setFreqInputStr] = useState<string>('')
 
   // Live Microphone state
@@ -876,7 +876,7 @@ function App() {
       setBaseFrequency(432)
       setN(3)
       setM(3)
-      setParticleColor('#00f3ff')
+      setParticleColor('#081191')
       setIsPlaying(true)
       setIsAudioEnabled(true)
     } else if (action === 'mic') {
