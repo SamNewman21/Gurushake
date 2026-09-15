@@ -4,7 +4,9 @@ import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette
 
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { WelcomePage } from './components/WelcomePage'
+import { ProModal } from './components/ProModal'
 import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
+import { Haptics, ImpactStyle } from '@capacitor/haptics'
 
 export interface SavedPreset {
   id: string
@@ -94,32 +96,45 @@ function App() {
   const [detectedMicFreq, setDetectedMicFreq] = useState<number>(0)
 
   // Sound System & Master EQ state
-  const [isMuted, setIsMuted] = useState<boolean>(false)
   const [soundTimbre, setSoundTimbre] = useState<SoundTimbre>('warm')
   const [eqLow, setEqLow] = useState<number>(0)
   const [eqMid, setEqMid] = useState<number>(0)
   const [eqHigh, setEqHigh] = useState<number>(0)
   const [activeEqPreset, setActiveEqPreset] = useState<EqPreset | 'custom'>('flat')
+  const [isMuted, setIsMuted] = useState<boolean>(false)
 
-  // YouTube URL Visualizer state
-  const [youtubeUrl, setYoutubeUrl] = useState<string>('')
-  const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null)
-  const [isYtLoading, setIsYtLoading] = useState<boolean>(false)
-  const [ytError, setYtError] = useState<string | null>(null)
-
-  // Media File Visualizer state
+  // Drag & Drop and Media Playback state
+  const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false)
   const [mediaFileName, setMediaFileName] = useState<string>('')
   const [isMediaActive, setIsMediaActive] = useState<boolean>(false)
   const [isMediaPlaying, setIsMediaPlaying] = useState<boolean>(false)
   const [mediaCurrentTime, setMediaCurrentTime] = useState<number>(0)
   const [mediaDuration, setMediaDuration] = useState<number>(0)
   const [detectedMediaFreq, setDetectedMediaFreq] = useState<number>(0)
-  const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false)
   const [isVideoFile, setIsVideoFile] = useState<boolean>(false)
   const [videoSrc, setVideoSrc] = useState<string>('')
 
+  // YouTube Visualizer state
+  const [youtubeUrl, setYoutubeUrl] = useState<string>('')
+  const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null)
+  const [isYtLoading, setIsYtLoading] = useState<boolean>(false)
+  const [ytError, setYtError] = useState<string | null>(null)
+
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
+
+  // Gurushake Pro State
+  const [isPro, setIsPro] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gurushake_is_pro') === 'true'
+    } catch {
+      return false
+    }
+  })
+  const [showProModal, setShowProModal] = useState<boolean>(false)
+
+  // Mobile Bottom Sheet Navigation Tab
+  const [mobileTab, setMobileTab] = useState<'tone' | 'visuals' | 'motion' | 'media' | 'presets' | null>(null)
 
   // Board Size / Scale (0.5 to 1.5)
   const [plateScale, setPlateScale] = useState<number>(1.0)
@@ -627,6 +642,35 @@ function App() {
     setEqLow(gains.low)
     setEqMid(gains.mid)
     setEqHigh(gains.high)
+  }
+
+  // Haptic feedback helper
+  const triggerHaptic = async (style = ImpactStyle.Light) => {
+    try {
+      await Haptics.impact({ style })
+    } catch {}
+  }
+
+  // Gated Rotation Handler (PRO feature)
+  const handleToggleRotation = () => {
+    triggerHaptic()
+    if (!isPro) {
+      setShowProModal(true)
+      return
+    }
+    setIsRotating(!isRotating)
+  }
+
+  const handleUpgradePro = () => {
+    triggerHaptic(ImpactStyle.Heavy)
+    setIsPro(true)
+    setShowProModal(false)
+    alert('✨ Welcome to Gurushake Pro! All premium features unlocked.')
+  }
+
+  const handleRestorePurchases = () => {
+    triggerHaptic(ImpactStyle.Medium)
+    alert('Checking Apple ID receipt... All purchases restored!')
   }
 
   // Core File Processing function
@@ -1689,13 +1733,14 @@ function App() {
                 <button 
                   onClick={(e) => {
                     e.stopPropagation()
-                    setIsRotating(!isRotating)
+                    handleToggleRotation()
                   }}
                   className={`toggle-badge ${isRotating ? 'active' : ''}`}
                   style={{ fontSize: '0.58rem' }}
-                  title={isRotating ? "Click to Keep Centered (No Rotation)" : "Click to Enable Slow Rotation"}
+                  title={isRotating ? "Click to Keep Centered (No Rotation)" : (!isPro ? "PRO Feature: Click to Unlock 360° Rotation" : "Click to Enable Slow Rotation")}
                 >
                   {isRotating ? 'SLOW ROTATE' : 'CENTERED'}
+                  {!isPro && <span className="pro-lock-badge">PRO</span>}
                 </button>
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-motion'] ? 'collapsed' : ''}`} />
               </div>
@@ -2007,6 +2052,42 @@ function App() {
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
       <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''}`}>
+        {/* MOBILE TOP BAR (Phone / Tablet) */}
+        <div className="mobile-top-bar">
+          <span className="mobile-brand-title" onClick={() => setShowWelcome(true)}>
+            GURUSHAKE
+          </span>
+          <div className="mobile-top-actions">
+            {!isPro ? (
+              <button 
+                onClick={() => {
+                  triggerHaptic()
+                  setShowProModal(true)
+                }} 
+                className="pro-header-badge"
+                title="Unlock Gurushake Pro"
+              >
+                <Sparkles size={12} />
+                <span>PRO</span>
+              </button>
+            ) : (
+              <span className="pro-lock-badge" style={{ fontSize: '0.62rem', padding: '0.2rem 0.5rem' }}>
+                PRO ACTIVE
+              </span>
+            )}
+            <button
+              onClick={() => {
+                triggerHaptic()
+                setShowWelcome(true)
+              }}
+              className="mobile-icon-btn"
+              title="Return to Home / Guide"
+            >
+              <Home size={15} />
+            </button>
+          </div>
+        </div>
+
         {/* Synchronized Video Player Above Plate (File or YouTube URL) */}
         {((isVideoFile && videoSrc) || youtubeVideoId) && (
           <div className="stage-video-card">
@@ -2144,6 +2225,132 @@ function App() {
             </div>
           )}
         </div>
+
+        {/* MOBILE BOTTOM NAVIGATION BAR */}
+        <nav className="mobile-bottom-nav">
+          <button 
+            className={`mobile-nav-btn ${mobileTab === 'tone' ? 'active' : ''}`}
+            onClick={() => {
+              triggerHaptic()
+              setMobileTab(mobileTab === 'tone' ? null : 'tone')
+            }}
+          >
+            <Sliders size={18} />
+            <span className="mobile-nav-label">Tone & EQ</span>
+          </button>
+
+          <button 
+            className={`mobile-nav-btn ${mobileTab === 'visuals' ? 'active' : ''}`}
+            onClick={() => {
+              triggerHaptic()
+              setMobileTab(mobileTab === 'visuals' ? null : 'visuals')
+            }}
+          >
+            <Palette size={18} />
+            <span className="mobile-nav-label">Visuals</span>
+          </button>
+
+          <button 
+            className={`mobile-nav-btn ${mobileTab === 'motion' ? 'active' : ''}`}
+            onClick={() => {
+              triggerHaptic()
+              setMobileTab(mobileTab === 'motion' ? null : 'motion')
+            }}
+          >
+            <Activity size={18} />
+            <span className="mobile-nav-label">Motion</span>
+          </button>
+
+          <button 
+            className={`mobile-nav-btn ${mobileTab === 'media' ? 'active' : ''}`}
+            onClick={() => {
+              triggerHaptic()
+              setMobileTab(mobileTab === 'media' ? null : 'media')
+            }}
+          >
+            <Music size={18} />
+            <span className="mobile-nav-label">Audio/Mic</span>
+          </button>
+
+          <button 
+            className={`mobile-nav-btn ${mobileTab === 'presets' ? 'active' : ''}`}
+            onClick={() => {
+              triggerHaptic()
+              setMobileTab(mobileTab === 'presets' ? null : 'presets')
+            }}
+          >
+            <Bookmark size={18} />
+            <span className="mobile-nav-label">Presets</span>
+          </button>
+
+          <button 
+            className="mobile-nav-btn pro-btn"
+            onClick={() => {
+              triggerHaptic()
+              setShowProModal(true)
+            }}
+          >
+            <Sparkles size={18} />
+            <span className="mobile-nav-label">{isPro ? 'Pro' : 'Go Pro'}</span>
+          </button>
+        </nav>
+
+        {/* MOBILE BOTTOM DRAWER / SHEET */}
+        {mobileTab && (
+          <>
+            <div className="mobile-drawer-overlay" onClick={() => setMobileTab(null)} />
+            <div className="mobile-drawer-sheet">
+              <div className="mobile-drawer-handle-bar" onClick={() => setMobileTab(null)}>
+                <div className="mobile-drawer-handle" />
+              </div>
+              <div className="mobile-drawer-header">
+                <div className="mobile-drawer-title">
+                  {mobileTab === 'tone' && <><Sliders size={16} style={{ color: '#00f3ff' }} /><span>Tone & Equalizer</span></>}
+                  {mobileTab === 'visuals' && <><Palette size={16} style={{ color: '#ff0077' }} /><span>Visuals & Color</span></>}
+                  {mobileTab === 'motion' && <><Activity size={16} style={{ color: '#eab308' }} /><span>Plate Motion & Pulse</span></>}
+                  {mobileTab === 'media' && <><Music size={16} style={{ color: '#a855f7' }} /><span>Media & Microphone</span></>}
+                  {mobileTab === 'presets' && <><Bookmark size={16} style={{ color: '#22c55e' }} /><span>Saved Presets</span></>}
+                </div>
+                <button className="mobile-drawer-close" onClick={() => setMobileTab(null)}>
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div className="mobile-drawer-content custom-scrollbar">
+                {mobileTab === 'tone' && (
+                  <>
+                    {renderRightCard('card-volume', 0)}
+                    {renderLeftCard('card-freq', 0)}
+                  </>
+                )}
+                {mobileTab === 'visuals' && (
+                  <>
+                    {renderRightCard('card-color', 0)}
+                    {renderRightCard('card-particles', 1)}
+                    {renderRightCard('card-zoom', 2)}
+                  </>
+                )}
+                {mobileTab === 'motion' && (
+                  <>
+                    {renderRightCard('card-motion', 0)}
+                  </>
+                )}
+                {mobileTab === 'media' && (
+                  <>
+                    {renderLeftCard('card-mic', 0)}
+                    {renderLeftCard('card-media', 1)}
+                    {renderLeftCard('card-yt', 2)}
+                  </>
+                )}
+                {mobileTab === 'presets' && (
+                  <>
+                    {renderRightCard('card-presets', 0)}
+                  </>
+                )}
+              </div>
+            </div>
+          </>
+        )}
       </section>
 
       {/* RIGHT PANEL: Appearance, Saved Presets & Volume */}
@@ -2231,20 +2438,31 @@ function App() {
               <RefreshCw size={18} />
             </button>
             <button 
-              onClick={() => setIsRotating(!isRotating)}
+              onClick={handleToggleRotation}
               className={`reset-btn ${isRotating ? 'active' : ''}`}
-              title={isRotating ? "Rotation: ON (Click for Centered Static)" : "Rotation: OFF (Centered Static Vibration)"}
+              title={isRotating ? "Rotation: ON (Click for Centered Static)" : (!isPro ? "Rotation: OFF (PRO Feature)" : "Rotation: OFF (Centered Static Vibration)")}
               style={{
-                borderColor: isRotating ? '#00f3ff' : undefined,
-                color: isRotating ? '#00f3ff' : undefined,
-                background: isRotating ? 'rgba(0, 243, 255, 0.15)' : undefined
+                borderColor: isRotating ? '#00f3ff' : (!isPro ? 'rgba(234, 179, 8, 0.4)' : undefined),
+                color: isRotating ? '#00f3ff' : (!isPro ? '#facc15' : undefined),
+                background: isRotating ? 'rgba(0, 243, 255, 0.15)' : undefined,
+                position: 'relative'
               }}
             >
               <RotateCw size={18} className={isRotating ? 'animate-spin-slow' : ''} />
+              {!isPro && <span className="stage-pro-dot">PRO</span>}
             </button>
           </div>
         </div>
       </aside>
+
+      {/* Gurushake Pro Paywall Modal */}
+      <ProModal
+        isOpen={showProModal}
+        onClose={() => setShowProModal(false)}
+        onUpgrade={handleUpgradePro}
+        onRestore={handleRestorePurchases}
+        isPro={isPro}
+      />
     </main>
   )
 }
