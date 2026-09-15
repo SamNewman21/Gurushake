@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home, Maximize2, Minimize2 } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -135,6 +135,7 @@ function App() {
 
   // Mobile Bottom Sheet Navigation Tab
   const [mobileTab, setMobileTab] = useState<'tone' | 'visuals' | 'motion' | 'media' | 'presets' | null>(null)
+  const [isDrawerExpanded, setIsDrawerExpanded] = useState<boolean>(false)
 
   // Board Size / Scale (0.5 to 1.5)
   const [plateScale, setPlateScale] = useState<number>(1.0)
@@ -1354,6 +1355,7 @@ function App() {
                     type="range" min="1" max="20" step="0.25" 
                     value={n} 
                     onChange={(e) => {
+                      triggerHaptic(ImpactStyle.Light)
                       setFreqInputStr('')
                       setN(parseFloat(e.target.value))
                     }} 
@@ -1369,6 +1371,7 @@ function App() {
                     type="range" min="1" max="20" step="0.25" 
                     value={m} 
                     onChange={(e) => {
+                      triggerHaptic(ImpactStyle.Light)
                       setFreqInputStr('')
                       setM(parseFloat(e.target.value))
                     }} 
@@ -2051,7 +2054,7 @@ function App() {
       </aside>
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
-      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''}`}>
+      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''} ${mobileTab ? 'drawer-open' : ''} ${isDrawerExpanded ? 'expanded-drawer' : ''}`}>
         {/* MOBILE TOP BAR (Phone / Tablet) */}
         <div className="mobile-top-bar">
           <span className="mobile-brand-title" onClick={() => setShowWelcome(true)}>
@@ -2232,17 +2235,19 @@ function App() {
             className={`mobile-nav-btn ${mobileTab === 'tone' ? 'active' : ''}`}
             onClick={() => {
               triggerHaptic()
+              setIsDrawerExpanded(false)
               setMobileTab(mobileTab === 'tone' ? null : 'tone')
             }}
           >
             <Sliders size={18} />
-            <span className="mobile-nav-label">Tone & EQ</span>
+            <span className="mobile-nav-label">Pattern & EQ</span>
           </button>
 
           <button 
             className={`mobile-nav-btn ${mobileTab === 'visuals' ? 'active' : ''}`}
             onClick={() => {
               triggerHaptic()
+              setIsDrawerExpanded(false)
               setMobileTab(mobileTab === 'visuals' ? null : 'visuals')
             }}
           >
@@ -2254,6 +2259,7 @@ function App() {
             className={`mobile-nav-btn ${mobileTab === 'motion' ? 'active' : ''}`}
             onClick={() => {
               triggerHaptic()
+              setIsDrawerExpanded(false)
               setMobileTab(mobileTab === 'motion' ? null : 'motion')
             }}
           >
@@ -2265,6 +2271,7 @@ function App() {
             className={`mobile-nav-btn ${mobileTab === 'media' ? 'active' : ''}`}
             onClick={() => {
               triggerHaptic()
+              setIsDrawerExpanded(false)
               setMobileTab(mobileTab === 'media' ? null : 'media')
             }}
           >
@@ -2276,6 +2283,7 @@ function App() {
             className={`mobile-nav-btn ${mobileTab === 'presets' ? 'active' : ''}`}
             onClick={() => {
               triggerHaptic()
+              setIsDrawerExpanded(false)
               setMobileTab(mobileTab === 'presets' ? null : 'presets')
             }}
           >
@@ -2299,35 +2307,61 @@ function App() {
         {mobileTab && (
           <>
             <div className="mobile-drawer-overlay" onClick={() => setMobileTab(null)} />
-            <div className="mobile-drawer-sheet">
-              <div className="mobile-drawer-handle-bar" onClick={() => setMobileTab(null)}>
+            <div className={`mobile-drawer-sheet ${isDrawerExpanded ? 'is-expanded' : ''}`}>
+              <div 
+                className="mobile-drawer-handle-bar" 
+                onClick={() => {
+                  triggerHaptic()
+                  setIsDrawerExpanded(prev => !prev)
+                }}
+              >
                 <div className="mobile-drawer-handle" />
               </div>
               <div className="mobile-drawer-header">
                 <div className="mobile-drawer-title">
-                  {mobileTab === 'tone' && <><Sliders size={16} style={{ color: '#00f3ff' }} /><span>Tone & Equalizer</span></>}
+                  {mobileTab === 'tone' && <><Sliders size={16} style={{ color: '#00f3ff' }} /><span>Pattern, Freq & EQ</span></>}
                   {mobileTab === 'visuals' && <><Palette size={16} style={{ color: '#ff0077' }} /><span>Visuals & Color</span></>}
                   {mobileTab === 'motion' && <><Activity size={16} style={{ color: '#eab308' }} /><span>Plate Motion & Pulse</span></>}
                   {mobileTab === 'media' && <><Music size={16} style={{ color: '#a855f7' }} /><span>Media & Microphone</span></>}
                   {mobileTab === 'presets' && <><Bookmark size={16} style={{ color: '#22c55e' }} /><span>Saved Presets</span></>}
                 </div>
-                <button className="mobile-drawer-close" onClick={() => setMobileTab(null)}>
-                  <X size={15} />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <button 
+                    className="mobile-drawer-toggle-expand" 
+                    onClick={() => {
+                      triggerHaptic()
+                      setIsDrawerExpanded(prev => !prev)
+                    }}
+                    title={isDrawerExpanded ? "Half Screen View (See Plate)" : "Expand Sheet"}
+                  >
+                    {isDrawerExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                  </button>
+                  <button 
+                    className="mobile-drawer-close" 
+                    onClick={() => {
+                      triggerHaptic()
+                      setMobileTab(null)
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
               </div>
 
               <div className="mobile-drawer-content custom-scrollbar">
                 {mobileTab === 'tone' && (
                   <>
-                    {renderRightCard('card-volume', 0)}
-                    {renderLeftCard('card-freq', 0)}
+                    {renderLeftCard('card-modes', 0)}
+                    {renderLeftCard('card-freq', 1)}
+                    {renderRightCard('card-volume', 2)}
                   </>
                 )}
                 {mobileTab === 'visuals' && (
                   <>
-                    {renderRightCard('card-color', 0)}
-                    {renderRightCard('card-particles', 1)}
-                    {renderRightCard('card-zoom', 2)}
+                    {renderLeftCard('card-modes', 0)}
+                    {renderRightCard('card-color', 1)}
+                    {renderRightCard('card-particles', 2)}
+                    {renderRightCard('card-zoom', 3)}
                   </>
                 )}
                 {mobileTab === 'motion' && (

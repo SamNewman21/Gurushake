@@ -2554,12 +2554,48 @@ input[type="range"]:hover::-webkit-slider-thumb {
     order: 1;
     position: absolute;
     inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
   }
 
   .plate-wrapper {
-    width: 100vw;
-    height: 100dvh;
-    padding-bottom: calc(75px + env(safe-area-inset-bottom));
+    width: min(88vw, calc(100dvh - 170px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    height: min(88vw, calc(100dvh - 170px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    aspect-ratio: 1 / 1;
+    margin: auto;
+    border-radius: 24px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 
+      0 20px 50px rgba(0, 0, 0, 0.95),
+      0 0 35px rgba(0, 243, 255, 0.1);
+    background: #09090d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* When mobile drawer is open, smoothly dock plate into upper viewport so it remains 100% visible while adjusting sliders */
+  .center-stage.drawer-open .plate-wrapper {
+    margin-top: calc(max(0.65rem, env(safe-area-inset-top)) + 46px);
+    margin-bottom: auto;
+    width: min(84vw, calc(46dvh - max(0.65rem, env(safe-area-inset-top)) - 50px));
+    height: min(84vw, calc(46dvh - max(0.65rem, env(safe-area-inset-top)) - 50px));
+    max-height: 43dvh;
+    border-radius: 20px;
+    box-shadow: 
+      0 12px 32px rgba(0, 0, 0, 0.9),
+      0 0 24px rgba(0, 243, 255, 0.15);
+  }
+
+  .center-stage.drawer-open.expanded-drawer .plate-wrapper {
+    opacity: 0.18;
+    transform: scale(0.88);
   }
 
   /* Mobile Top App Bar */
@@ -2671,11 +2707,11 @@ input[type="range"]:hover::-webkit-slider-thumb {
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.65);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    background: transparent;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     z-index: 70;
-    animation: fadeInFast 0.2s ease-out;
+    pointer-events: auto;
   }
 
   .mobile-drawer-sheet {
@@ -2683,25 +2719,25 @@ input[type="range"]:hover::-webkit-slider-thumb {
     bottom: 0;
     left: 0;
     right: 0;
-    max-height: 82vh;
-    background: linear-gradient(180deg, #101016 0%, #09090d 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    height: 52vh;
+    max-height: 52vh;
+    background: rgba(14, 14, 20, 0.94);
+    backdrop-filter: blur(25px);
+    -webkit-backdrop-filter: blur(25px);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 24px 24px 0 0;
     z-index: 75;
     display: flex;
     flex-direction: column;
-    padding-bottom: max(1rem, env(safe-area-inset-bottom));
-    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.8);
+    padding-bottom: max(0.85rem, env(safe-area-inset-bottom));
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.85);
     animation: slideUpSpring 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: height 0.3s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  @keyframes slideUpSpring {
-    from {
-      transform: translateY(100%);
-    }
-    to {
-      transform: translateY(0);
-    }
+  .mobile-drawer-sheet.is-expanded {
+    height: 84vh;
+    max-height: 84vh;
   }
 
   .mobile-drawer-handle-bar {
@@ -2709,13 +2745,14 @@ input[type="range"]:hover::-webkit-slider-thumb {
     justify-content: center;
     padding: 0.65rem 0 0.25rem 0;
     cursor: pointer;
+    touch-action: none;
   }
 
   .mobile-drawer-handle {
-    width: 36px;
+    width: 40px;
     height: 4px;
     border-radius: 2px;
-    background: rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.3);
   }
 
   .mobile-drawer-header {
@@ -2723,7 +2760,7 @@ input[type="range"]:hover::-webkit-slider-thumb {
     align-items: center;
     justify-content: space-between;
     padding: 0.4rem 1.1rem 0.75rem 1.1rem;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .mobile-drawer-title {
@@ -2737,17 +2774,44 @@ input[type="range"]:hover::-webkit-slider-thumb {
     text-transform: uppercase;
   }
 
-  .mobile-drawer-close {
-    width: 30px;
-    height: 30px;
+  .mobile-drawer-toggle-expand {
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     color: var(--text-secondary);
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .mobile-drawer-toggle-expand:hover,
+  .mobile-drawer-toggle-expand:active {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+  }
+
+  .mobile-drawer-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .mobile-drawer-close:hover,
+  .mobile-drawer-close:active {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
   }
 
   .mobile-drawer-content {
@@ -2756,6 +2820,7 @@ input[type="range"]:hover::-webkit-slider-thumb {
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
-    max-height: calc(82vh - 90px);
+    flex: 1;
+    min-height: 0;
   }
 }
