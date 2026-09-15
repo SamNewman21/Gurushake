@@ -2358,15 +2358,15 @@ function App() {
                 )}
                 {mobileTab === 'visuals' && (
                   <>
-                    {renderLeftCard('card-modes', 0)}
-                    {renderRightCard('card-color', 1)}
-                    {renderRightCard('card-particles', 2)}
-                    {renderRightCard('card-zoom', 3)}
+                    {renderRightCard('card-color', 0)}
+                    {renderRightCard('card-particles', 1)}
+                    {renderRightCard('card-zoom', 2)}
                   </>
                 )}
                 {mobileTab === 'motion' && (
                   <>
-                    {renderRightCard('card-motion', 0)}
+                    {renderRightCard('card-pulse', 0)}
+                    {renderRightCard('card-motion', 1)}
                   </>
                 )}
                 {mobileTab === 'media' && (
