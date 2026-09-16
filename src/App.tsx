@@ -804,7 +804,11 @@ function App() {
     }
 
     try {
-      const res = await fetch(`/api/yt-load?url=${encodeURIComponent(targetUrl)}`)
+      // If inside Capacitor native iOS/Android, point to the local Mac dev server host
+      const isNative = (window.location.protocol === 'capacitor:' || window.location.protocol === 'file:')
+      const apiBase = isNative ? 'http://localhost:5173' : ''
+
+      const res = await fetch(`${apiBase}/api/yt-load?url=${encodeURIComponent(targetUrl)}`)
       const data = await res.json()
 
       if (!data.success) {
@@ -815,7 +819,8 @@ function App() {
       setMediaFileName(data.title)
       setIsVideoFile(false)
 
-      const audioRes = await fetch(data.audioUrl)
+      const audioUrl = data.audioUrl.startsWith('http') ? data.audioUrl : `${apiBase}${data.audioUrl}`
+      const audioRes = await fetch(audioUrl)
       if (!audioRes.ok) {
         throw new Error(`Failed to retrieve audio stream (${audioRes.status})`)
       }
@@ -856,7 +861,12 @@ function App() {
       }
     } catch (err: any) {
       console.error('YouTube load error:', err)
-      setYtError(err.message || 'Failed to load YouTube video')
+      const msg = err.message || ''
+      if (msg.includes('Load failed') || msg.includes('Failed to fetch') || msg.includes('NetworkError')) {
+        setYtError("Could not reach YouTube server. Ensure local server is running ('npm run dev') or upload an audio/video file directly.")
+      } else {
+        setYtError(msg || 'Failed to load YouTube video')
+      }
     } finally {
       setIsYtLoading(false)
     }
