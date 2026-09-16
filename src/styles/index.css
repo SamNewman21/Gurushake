@@ -2646,13 +2646,16 @@ input[type="range"]:hover::-webkit-slider-thumb {
     align-items: center;
     justify-content: center;
     overflow: hidden;
+    box-sizing: border-box;
+    padding-top: calc(max(0.65rem, env(safe-area-inset-top)) + 42px);
+    padding-bottom: calc(75px + env(safe-area-inset-bottom) + 12px);
   }
 
   .plate-wrapper {
-    width: min(88vw, calc(100dvh - 170px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
-    height: min(88vw, calc(100dvh - 170px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    width: min(88vw, calc(100dvh - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    height: min(88vw, calc(100dvh - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
     aspect-ratio: 1 / 1;
-    margin: auto;
+    margin: 0 auto !important;
     border-radius: 24px;
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.16);
@@ -2668,12 +2671,17 @@ input[type="range"]:hover::-webkit-slider-thumb {
   }
 
   /* When mobile drawer is open, smoothly dock plate into upper viewport so it remains 100% visible while adjusting sliders */
+  .center-stage.drawer-open {
+    justify-content: flex-start;
+    padding-top: calc(max(0.65rem, env(safe-area-inset-top)) + 46px);
+    padding-bottom: 0;
+  }
+
   .center-stage.drawer-open .plate-wrapper {
-    margin-top: calc(max(0.65rem, env(safe-area-inset-top)) + 46px);
-    margin-bottom: auto;
-    width: min(84vw, calc(46dvh - max(0.65rem, env(safe-area-inset-top)) - 50px));
-    height: min(84vw, calc(46dvh - max(0.65rem, env(safe-area-inset-top)) - 50px));
-    max-height: 43dvh;
+    margin: 0 auto !important;
+    width: min(82vw, calc(46dvh - max(0.65rem, env(safe-area-inset-top)) - 95px));
+    height: min(82vw, calc(46dvh - max(0.65rem, env(safe-area-inset-top)) - 95px));
+    max-height: 38dvh;
     border-radius: 20px;
     box-shadow: 
       0 12px 32px rgba(0, 0, 0, 0.9),
@@ -2730,8 +2738,10 @@ input[type="range"]:hover::-webkit-slider-thumb {
 
   /* Floating Pattern Playback Bar on Mobile */
   .pattern-playback-bar {
-    margin-top: 1.35rem;
-    margin-bottom: 0.5rem;
+    margin-top: 1.15rem;
+    margin-bottom: 0;
+    position: relative;
+    z-index: 50;
     transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
