@@ -119,6 +119,7 @@ function App() {
   const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null)
   const [isYtLoading, setIsYtLoading] = useState<boolean>(false)
   const [ytError, setYtError] = useState<string | null>(null)
+  const [isVideoMinimized, setIsVideoMinimized] = useState<boolean>(false)
 
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
@@ -783,6 +784,7 @@ function App() {
     setDetectedMediaFreq(0)
     setYoutubeVideoId(null)
     setYtError(null)
+    setIsVideoMinimized(false)
   }
 
   // YouTube URL Audio extraction & playback handler
@@ -2065,7 +2067,7 @@ function App() {
       </aside>
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
-      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''} ${mobileTab ? 'drawer-open' : ''} ${isDrawerExpanded ? 'expanded-drawer' : ''}`}>
+      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''} ${isVideoMinimized ? 'video-minimized' : ''} ${mobileTab ? 'drawer-open' : ''} ${isDrawerExpanded ? 'expanded-drawer' : ''}`}>
         {/* MOBILE TOP BAR (Phone / Tablet) */}
         <div className="mobile-top-bar">
           <span className="mobile-brand-title" onClick={() => setShowWelcome(true)}>
@@ -2104,17 +2106,40 @@ function App() {
 
         {/* Synchronized Video Player Above Plate (File or YouTube URL) */}
         {((isVideoFile && videoSrc) || youtubeVideoId) && (
-          <div className="stage-video-card">
-            <div className="stage-video-header">
+          <div className={`stage-video-card ${isVideoMinimized ? 'is-minimized' : ''}`}>
+            <div 
+              className="stage-video-header"
+              onClick={() => {
+                if (isVideoMinimized) setIsVideoMinimized(false)
+              }}
+              style={{ cursor: isVideoMinimized ? 'pointer' : 'default' }}
+            >
               <div className="stage-video-title">
-                {youtubeVideoId ? (
-                  <Youtube size={15} style={{ color: '#ff0000' }} />
-                ) : (
-                  <Video size={15} style={{ color: '#a855f7' }} />
+                {isVideoMinimized && (
+                  <button 
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggleMediaPlay()
+                    }} 
+                    className="stage-video-mini-play"
+                    title={isMediaPlaying ? 'Pause' : 'Play'}
+                  >
+                    {isMediaPlaying ? <Pause size={12} /> : <Play size={12} style={{ marginLeft: '1px' }} />}
+                  </button>
                 )}
-                <span>{mediaFileName}</span>
+                {youtubeVideoId ? (
+                  <Youtube size={15} style={{ color: '#ff0000', flexShrink: 0 }} />
+                ) : (
+                  <Video size={15} style={{ color: '#a855f7', flexShrink: 0 }} />
+                )}
+                <span className="stage-video-title-text">{mediaFileName}</span>
+                {isVideoMinimized && detectedMediaFreq > 0 && (
+                  <span className="stage-video-mini-pitch">
+                    ♪ {detectedMediaFreq} Hz ({getNoteName(detectedMediaFreq)})
+                  </span>
+                )}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <span 
                   className="stage-video-badge" 
                   style={{ 
@@ -2122,90 +2147,106 @@ function App() {
                     color: youtubeVideoId ? '#ff0000' : undefined 
                   }}
                 >
-                  {youtubeVideoId ? 'YOUTUBE AUDIO' : 'SYNCED TO CYMATICS'}
+                  {youtubeVideoId ? (isVideoMinimized ? 'YT' : 'YOUTUBE') : (isVideoMinimized ? 'SYNC' : 'SYNCED')}
                 </span>
                 <button 
-                  onClick={handleCloseMedia}
-                  className="delete-preset-btn"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setIsVideoMinimized(!isVideoMinimized)
+                  }}
+                  className="stage-video-btn"
+                  title={isVideoMinimized ? 'Expand Video' : 'Minimize Video'}
+                >
+                  {isVideoMinimized ? <Maximize2 size={13} /> : <Minimize2 size={13} />}
+                </button>
+                <button 
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleCloseMedia()
+                  }}
+                  className="stage-video-btn close-btn"
                   title="Close Video"
                 >
-                  <X size={15} />
+                  <X size={13} />
                 </button>
               </div>
             </div>
 
-            {youtubeVideoId ? (
-              <div 
-                style={{ 
-                  position: 'relative', 
-                  width: '100%', 
-                  aspectRatio: '16/9', 
-                  maxHeight: '230px', 
-                  borderRadius: '10px', 
-                  overflow: 'hidden', 
-                  background: '#09090e', 
-                  border: '1px solid rgba(255, 0, 0, 0.25)' 
-                }}
-              >
-                <img 
-                  src={`https://i.ytimg.com/vi/${youtubeVideoId}/hqdefault.jpg`} 
-                  alt={mediaFileName} 
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.85 }} 
-                />
+            {/* Video preview & main playback controls (hidden when minimized to restore full plate view) */}
+            <div style={{ display: isVideoMinimized ? 'none' : 'block' }}>
+              {youtubeVideoId ? (
                 <div 
                   style={{ 
-                    position: 'absolute', 
-                    inset: 0, 
-                    background: 'linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.2) 60%, transparent 100%)', 
-                    display: 'flex', 
-                    alignItems: 'flex-end', 
-                    padding: '0.85rem' 
+                    position: 'relative', 
+                    width: '100%', 
+                    aspectRatio: '16/9', 
+                    maxHeight: '230px', 
+                    borderRadius: '0 0 16px 16px', 
+                    overflow: 'hidden', 
+                    background: '#09090e', 
+                    borderTop: '1px solid rgba(255, 0, 0, 0.2)' 
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}>
-                    <button 
-                      onClick={toggleMediaPlay} 
-                      style={{ 
-                        background: '#ff0000', 
-                        border: 'none', 
-                        borderRadius: '50%', 
-                        width: '40px', 
-                        height: '40px', 
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        justifyContent: 'center', 
-                        cursor: 'pointer', 
-                        color: '#fff', 
-                        boxShadow: '0 4px 15px rgba(255,0,0,0.5)',
-                        flexShrink: 0
-                      }}
-                      title={isMediaPlaying ? 'Pause' : 'Play'}
-                    >
-                      {isMediaPlaying ? <Pause size={18} /> : <Play size={18} style={{ marginLeft: '2px' }} />}
-                    </button>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ color: '#fff', fontSize: '0.85rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {mediaFileName}
-                      </div>
-                      <div style={{ color: '#aaa', fontSize: '0.72rem', display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '2px' }}>
-                        <span>{formatTime(mediaCurrentTime)} / {formatTime(mediaDuration)}</span>
-                        {detectedMediaFreq > 0 && (
-                          <span style={{ color: '#22c55e', fontWeight: 600 }}>• {detectedMediaFreq} Hz ({getNoteName(detectedMediaFreq)})</span>
-                        )}
+                  <img 
+                    src={`https://i.ytimg.com/vi/${youtubeVideoId}/hqdefault.jpg`} 
+                    alt={mediaFileName} 
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.85 }} 
+                  />
+                  <div 
+                    style={{ 
+                      position: 'absolute', 
+                      inset: 0, 
+                      background: 'linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.2) 60%, transparent 100%)', 
+                      display: 'flex', 
+                      alignItems: 'flex-end', 
+                      padding: '0.85rem' 
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', width: '100%' }}>
+                      <button 
+                        onClick={toggleMediaPlay} 
+                        style={{ 
+                          background: '#ff0000', 
+                          border: 'none', 
+                          borderRadius: '50%', 
+                          width: '40px', 
+                          height: '40px', 
+                          display: 'flex', 
+                          alignItems: 'center', 
+                          justifyContent: 'center', 
+                          cursor: 'pointer', 
+                          color: '#fff', 
+                          boxShadow: '0 4px 15px rgba(255,0,0,0.5)',
+                          flexShrink: 0
+                        }}
+                        title={isMediaPlaying ? 'Pause' : 'Play'}
+                      >
+                        {isMediaPlaying ? <Pause size={18} /> : <Play size={18} style={{ marginLeft: '2px' }} />}
+                      </button>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ color: '#fff', fontSize: '0.85rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {mediaFileName}
+                        </div>
+                        <div style={{ color: '#aaa', fontSize: '0.72rem', display: 'flex', gap: '0.5rem', alignItems: 'center', marginTop: '2px' }}>
+                          <span>{formatTime(mediaCurrentTime)} / {formatTime(mediaDuration)}</span>
+                          {detectedMediaFreq > 0 && (
+                            <span style={{ color: '#22c55e', fontWeight: 600 }}>• {detectedMediaFreq} Hz ({getNoteName(detectedMediaFreq)})</span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            ) : (
-              <video
-                ref={stageVideoRef}
-                src={videoSrc || undefined}
-                className="stage-video-elem"
-                playsInline
-                onClick={toggleMediaPlay}
-              />
-            )}
+              ) : (
+                <video
+                  ref={stageVideoRef}
+                  src={videoSrc || undefined}
+                  className="stage-video-elem"
+                  playsInline
+                  onClick={toggleMediaPlay}
+                />
+              )}
+            </div>
           </div>
         )}
 

@@ -268,6 +268,24 @@ body {
   flex-shrink: 0;
 }
 
+.center-stage.with-video.video-minimized {
+  gap: 0.4rem;
+  padding-top: 0.35rem;
+}
+
+.center-stage.with-video.video-minimized .plate-wrapper {
+  --scale: var(--plate-scale, 1);
+  --max-stage-fit: min(calc(100cqh - 6.5rem), calc(100cqw - 2rem));
+  --plate-size: min(calc(var(--max-stage-fit) * 0.94 * var(--scale)), var(--max-stage-fit));
+
+  width: var(--plate-size);
+  height: var(--plate-size);
+  max-width: var(--max-stage-fit);
+  max-height: var(--max-stage-fit);
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
 .plate-wrapper {
   --scale: var(--plate-scale, 1);
   /* Make the board much larger: at default (1.0) it fills ~92% of available stage space */
@@ -448,6 +466,13 @@ body {
   flex-direction: column;
   flex-shrink: 0;
   animation: fadeIn 0.4s ease;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.stage-video-card.is-minimized {
+  max-width: 520px;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65), 0 0 18px rgba(168, 85, 247, 0.12);
 }
 
 .stage-video-header {
@@ -457,6 +482,17 @@ body {
   padding: 0.5rem 0.85rem;
   background: rgba(0, 0, 0, 0.4);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  user-select: none;
+}
+
+.stage-video-card.is-minimized .stage-video-header {
+  border-bottom: none;
+  padding: 0.4rem 0.75rem;
+  transition: background 0.2s ease;
+}
+
+.stage-video-card.is-minimized .stage-video-header:hover {
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .stage-video-title {
@@ -472,6 +508,42 @@ body {
   max-width: 320px;
 }
 
+.stage-video-title-text {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-video-mini-play {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #ff0000;
+  border: none;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(255, 0, 0, 0.4);
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+
+.stage-video-mini-play:hover {
+  transform: scale(1.08);
+  background: #e60000;
+}
+
+.stage-video-mini-pitch {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #22c55e;
+  margin-left: 0.25rem;
+  white-space: nowrap;
+}
+
 .stage-video-badge {
   font-size: 0.6rem;
   font-weight: 800;
@@ -482,6 +554,30 @@ body {
   border-radius: 6px;
   border: 1px solid rgba(168, 85, 247, 0.3);
   flex-shrink: 0;
+}
+
+.stage-video-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0.25rem 0.35rem;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.stage-video-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.stage-video-btn.close-btn:hover {
+  color: #ff4d4d;
+  background: rgba(255, 77, 77, 0.18);
+  border-color: rgba(255, 77, 77, 0.35);
 }
 
 .stage-video-elem {
