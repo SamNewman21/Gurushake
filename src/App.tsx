@@ -478,8 +478,9 @@ function App() {
   }, [])
 
   const handleReset = useCallback(() => {
+    setManualPulseTrigger(Date.now())
     setIsPlaying(false)
-    setTimeout(() => setIsPlaying(true), 100)
+    setTimeout(() => setIsPlaying(true), 80)
   }, [])
 
   // Calculate current resonant frequency
@@ -2227,6 +2228,45 @@ function App() {
               <span className="drag-overlay-sub">Instantly load & visualize Cymatics</span>
             </div>
           )}
+        </div>
+
+        {/* PLAYBACK & RESET CONTROLS BELOW THE PATTERN */}
+        <div className="pattern-playback-bar">
+          <button 
+            className={`pattern-bar-btn play-btn ${!isPlaying ? 'paused' : ''}`}
+            onClick={() => {
+              triggerHaptic(ImpactStyle.Medium)
+              setIsPlaying(!isPlaying)
+            }}
+            title={isPlaying ? "Pause Pattern Engine" : "Resume Pattern Engine"}
+          >
+            {isPlaying ? <Pause size={16} /> : <Play size={16} style={{ marginLeft: '2px' }} />}
+            <span>{isPlaying ? 'PAUSE' : 'PLAY'}</span>
+          </button>
+
+          <button 
+            className="pattern-bar-btn reset-btn"
+            onClick={() => {
+              triggerHaptic(ImpactStyle.Medium)
+              handleReset()
+            }}
+            title="Reset & Scatter Sand Particles"
+          >
+            <RefreshCw size={15} />
+            <span>RESET</span>
+          </button>
+
+          <button 
+            className={`pattern-bar-btn rotate-btn ${isRotating ? 'active' : ''}`}
+            onClick={() => {
+              handleToggleRotation()
+            }}
+            title={isRotating ? "Rotation: ON (Click for Static)" : (!isPro ? "360° Rotation (PRO Feature)" : "Rotation: OFF")}
+          >
+            <RotateCw size={15} />
+            <span>360°</span>
+            {!isPro && <span className="pattern-bar-pro-tag">PRO</span>}
+          </button>
         </div>
 
         {/* MOBILE BOTTOM NAVIGATION BAR */}
