@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home, Maximize2, Minimize2 } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -8,6 +8,7 @@ import { ProModal } from './components/ProModal'
 import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { Capacitor } from '@capacitor/core'
+import { SplashScreen } from '@capacitor/splash-screen'
 
 export interface SavedPreset {
   id: string
@@ -136,9 +137,57 @@ function App() {
   })
   const [showProModal, setShowProModal] = useState<boolean>(false)
 
-  // Mobile Bottom Sheet Navigation Tab
-  const [mobileTab, setMobileTab] = useState<'tone' | 'visuals' | 'motion' | 'media' | 'presets' | null>(null)
+  // Mobile Bottom Sheet Navigation Tabs
+  const MOBILE_DRAWER_TABS = ['tone', 'visuals', 'motion', 'media', 'presets'] as const
+  type MobileDrawerTab = typeof MOBILE_DRAWER_TABS[number]
+
+  const [mobileTab, setMobileTab] = useState<MobileDrawerTab | null>(null)
   const [isDrawerExpanded, setIsDrawerExpanded] = useState<boolean>(false)
+
+  // Drawer horizontal swipe navigation refs
+  const drawerTouchStartX = useRef<number>(0)
+  const drawerTouchStartY = useRef<number>(0)
+  const drawerTouchStartTime = useRef<number>(0)
+
+  const handleDrawerTouchStart = (e: React.TouchEvent) => {
+    const target = e.target as HTMLElement
+    // Ignore swipe on input range sliders, buttons, or reorder buttons
+    if (target.tagName === 'INPUT' || target.closest('input') || target.closest('.no-swipe') || target.closest('.reorder-btn')) {
+      return
+    }
+    const touch = e.touches[0]
+    drawerTouchStartX.current = touch.clientX
+    drawerTouchStartY.current = touch.clientY
+    drawerTouchStartTime.current = Date.now()
+  }
+
+  const handleDrawerTouchEnd = (e: React.TouchEvent) => {
+    if (!mobileTab) return
+    const touch = e.changedTouches[0]
+    const deltaX = touch.clientX - drawerTouchStartX.current
+    const deltaY = touch.clientY - drawerTouchStartY.current
+    const deltaTime = Date.now() - drawerTouchStartTime.current
+
+    // Trigger horizontal swipe if movement >= 40px, predominantly horizontal, and fast enough
+    if (Math.abs(deltaX) >= 40 && Math.abs(deltaX) > Math.abs(deltaY) * 1.25 && deltaTime <= 550) {
+      const currentIndex = MOBILE_DRAWER_TABS.indexOf(mobileTab)
+      if (currentIndex === -1) return
+
+      if (deltaX < 0) {
+        // Swiped Left -> Advance to NEXT option
+        if (currentIndex < MOBILE_DRAWER_TABS.length - 1) {
+          triggerHaptic(ImpactStyle.Light)
+          setMobileTab(MOBILE_DRAWER_TABS[currentIndex + 1])
+        }
+      } else {
+        // Swiped Right -> Return to PREVIOUS option
+        if (currentIndex > 0) {
+          triggerHaptic(ImpactStyle.Light)
+          setMobileTab(MOBILE_DRAWER_TABS[currentIndex - 1])
+        }
+      }
+    }
+  }
 
   // Board Size / Scale (0.5 to 1.5)
   const [plateScale, setPlateScale] = useState<number>(1.0)
@@ -156,7 +205,7 @@ function App() {
       return false
     }
   })
-  const [showWelcome, setShowWelcome] = useState<boolean>(() => !skipWelcomeOnStartup)
+  const [showWelcome, setShowWelcome] = useState<boolean>(() => !skipWelcomeOnStartup && !Capacitor.isNativePlatform())
 
   // Collapsible Side Panels state with localStorage persistence
   const [isLeftCollapsed, setIsLeftCollapsed] = useState<boolean>(() => {
@@ -186,6 +235,13 @@ function App() {
       localStorage.setItem('gurushake_right_collapsed', isRightCollapsed ? 'true' : 'false')
     } catch {}
   }, [isRightCollapsed])
+
+  // Automatically dismiss native splash screen once React has mounted
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) {
+      SplashScreen.hide().catch(() => {})
+    }
+  }, [])
 
   // Keyboard shortcuts: '[' to toggle Left Panel, ']' to toggle Right Panel, '\' for cinema mode
   useEffect(() => {
@@ -2081,41 +2137,7 @@ function App() {
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
       <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''} ${isVideoMinimized ? 'video-minimized' : ''} ${mobileTab ? 'drawer-open' : ''} ${isDrawerExpanded ? 'expanded-drawer' : ''}`}>
-        {/* MOBILE TOP BAR (Phone / Tablet) */}
-        <div className="mobile-top-bar">
-          <span className="mobile-brand-title" onClick={() => setShowWelcome(true)}>
-            GURUSHAKE
-          </span>
-          <div className="mobile-top-actions">
-            {!Capacitor.isNativePlatform() && (!isPro ? (
-              <button 
-                onClick={() => {
-                  triggerHaptic()
-                  setShowProModal(true)
-                }} 
-                className="pro-header-badge"
-                title="Unlock Gurushake Pro"
-              >
-                <Sparkles size={12} />
-                <span>PRO</span>
-              </button>
-            ) : (
-              <span className="pro-lock-badge" style={{ fontSize: '0.62rem', padding: '0.2rem 0.5rem' }}>
-                PRO ACTIVE
-              </span>
-            ))}
-            <button
-              onClick={() => {
-                triggerHaptic()
-                setShowWelcome(true)
-              }}
-              className="mobile-icon-btn"
-              title="Return to Home / Guide"
-            >
-              <Home size={15} />
-            </button>
-          </div>
-        </div>
+
 
         {/* Synchronized Video Player Above Plate (File or YouTube URL) */}
         {((isVideoFile && videoSrc) || youtubeVideoId) && (
@@ -2424,15 +2446,34 @@ function App() {
         {mobileTab && (
           <>
             <div className="mobile-drawer-overlay" onClick={() => setMobileTab(null)} />
-            <div className={`mobile-drawer-sheet ${isDrawerExpanded ? 'is-expanded' : ''}`}>
+            <div 
+              className={`mobile-drawer-sheet ${isDrawerExpanded ? 'is-expanded' : ''}`}
+              onTouchStart={handleDrawerTouchStart}
+              onTouchEnd={handleDrawerTouchEnd}
+            >
               <div 
                 className="mobile-drawer-handle-bar" 
                 onClick={() => {
                   triggerHaptic()
                   setIsDrawerExpanded(prev => !prev)
                 }}
+                title="Tap to Expand / Split View"
               >
                 <div className="mobile-drawer-handle" />
+                <div className="mobile-drawer-dots">
+                  {MOBILE_DRAWER_TABS.map((tab) => (
+                    <div 
+                      key={tab} 
+                      className={`mobile-drawer-dot ${mobileTab === tab ? 'active' : ''}`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        triggerHaptic(ImpactStyle.Light)
+                        setMobileTab(tab)
+                      }}
+                      title={`Switch to ${tab}`}
+                    />
+                  ))}
+                </div>
               </div>
               <div className="mobile-drawer-header">
                 <div className="mobile-drawer-title">
@@ -2442,7 +2483,33 @@ function App() {
                   {mobileTab === 'media' && <><Music size={16} style={{ color: '#a855f7' }} /><span>Media & Microphone</span></>}
                   {mobileTab === 'presets' && <><Bookmark size={16} style={{ color: '#22c55e' }} /><span>Saved Presets</span></>}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  {MOBILE_DRAWER_TABS.indexOf(mobileTab) > 0 && (
+                    <button 
+                      className="mobile-drawer-nav-arrow"
+                      onClick={() => {
+                        triggerHaptic(ImpactStyle.Light)
+                        const idx = MOBILE_DRAWER_TABS.indexOf(mobileTab)
+                        setMobileTab(MOBILE_DRAWER_TABS[idx - 1])
+                      }}
+                      title="Previous Option (or swipe right)"
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                  )}
+                  {MOBILE_DRAWER_TABS.indexOf(mobileTab) < MOBILE_DRAWER_TABS.length - 1 && (
+                    <button 
+                      className="mobile-drawer-nav-arrow"
+                      onClick={() => {
+                        triggerHaptic(ImpactStyle.Light)
+                        const idx = MOBILE_DRAWER_TABS.indexOf(mobileTab)
+                        setMobileTab(MOBILE_DRAWER_TABS[idx + 1])
+                      }}
+                      title="Next Option (or swipe left)"
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  )}
                   <button 
                     className="mobile-drawer-toggle-expand" 
                     onClick={() => {
