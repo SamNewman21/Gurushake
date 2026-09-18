@@ -7,6 +7,7 @@ import { WelcomePage } from './components/WelcomePage'
 import { ProModal } from './components/ProModal'
 import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
+import { Capacitor } from '@capacitor/core'
 
 export interface SavedPreset {
   id: string
@@ -124,8 +125,9 @@ function App() {
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
 
-  // Gurushake Pro State
+  // Gurushake Pro State (All features unlocked by default on iOS native app for App Store v1.0)
   const [isPro, setIsPro] = useState<boolean>(() => {
+    if (Capacitor.isNativePlatform()) return true
     try {
       return localStorage.getItem('gurushake_is_pro') === 'true'
     } catch {
@@ -806,11 +808,22 @@ function App() {
     }
 
     try {
-      // If inside Capacitor native iOS/Android, point to the local Mac dev server host
+      // If inside Capacitor native iOS/Android, point to the dev host or fallback to production domain
       const isNative = (window.location.protocol === 'capacitor:' || window.location.protocol === 'file:')
-      const apiBase = isNative ? 'http://localhost:5173' : ''
+      let apiBase = isNative ? 'http://localhost:5173' : ''
 
-      const res = await fetch(`${apiBase}/api/yt-load?url=${encodeURIComponent(targetUrl)}`)
+      let res: Response
+      try {
+        res = await fetch(`${apiBase}/api/yt-load?url=${encodeURIComponent(targetUrl)}`)
+      } catch (networkErr) {
+        if (isNative && apiBase !== 'https://gurushake.com') {
+          apiBase = 'https://gurushake.com'
+          res = await fetch(`${apiBase}/api/yt-load?url=${encodeURIComponent(targetUrl)}`)
+        } else {
+          throw networkErr
+        }
+      }
+
       const data = await res.json()
 
       if (!data.success) {
@@ -2074,7 +2087,7 @@ function App() {
             GURUSHAKE
           </span>
           <div className="mobile-top-actions">
-            {!isPro ? (
+            {!Capacitor.isNativePlatform() && (!isPro ? (
               <button 
                 onClick={() => {
                   triggerHaptic()
@@ -2090,7 +2103,7 @@ function App() {
               <span className="pro-lock-badge" style={{ fontSize: '0.62rem', padding: '0.2rem 0.5rem' }}>
                 PRO ACTIVE
               </span>
-            )}
+            ))}
             <button
               onClick={() => {
                 triggerHaptic()
@@ -2382,16 +2395,29 @@ function App() {
             <span className="mobile-nav-label">Presets</span>
           </button>
 
-          <button 
-            className="mobile-nav-btn pro-btn"
-            onClick={() => {
-              triggerHaptic()
-              setShowProModal(true)
-            }}
-          >
-            <Sparkles size={18} />
-            <span className="mobile-nav-label">{isPro ? 'Pro' : 'Go Pro'}</span>
-          </button>
+          {Capacitor.isNativePlatform() ? (
+            <button 
+              className="mobile-nav-btn"
+              onClick={() => {
+                triggerHaptic()
+                setShowWelcome(true)
+              }}
+            >
+              <Sparkles size={18} />
+              <span className="mobile-nav-label">Guide</span>
+            </button>
+          ) : (
+            <button 
+              className="mobile-nav-btn pro-btn"
+              onClick={() => {
+                triggerHaptic()
+                setShowProModal(true)
+              }}
+            >
+              <Sparkles size={18} />
+              <span className="mobile-nav-label">{isPro ? 'Pro' : 'Go Pro'}</span>
+            </button>
+          )}
         </nav>
 
         {/* MOBILE BOTTOM DRAWER / SHEET */}
@@ -2462,9 +2488,9 @@ function App() {
                 )}
                 {mobileTab === 'media' && (
                   <>
-                    {renderLeftCard('card-mic', 0)}
-                    {renderLeftCard('card-media', 1)}
-                    {renderLeftCard('card-yt', 2)}
+                    {renderLeftCard('card-yt', 0)}
+                    {renderLeftCard('card-mic', 1)}
+                    {renderLeftCard('card-media', 2)}
                   </>
                 )}
                 {mobileTab === 'presets' && (
