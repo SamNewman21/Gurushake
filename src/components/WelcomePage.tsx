@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { ArrowRight, X, Sparkles } from 'lucide-react'
+import { ArrowRight, X } from 'lucide-react'
 
 interface WelcomePageProps {
   onEnter: (action?: 'default' | '432hz' | 'mic') => void
@@ -45,12 +45,22 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
           <X size={16} />
         </button>
 
-        {/* Logo Placeholder Area (Ready for custom logo) */}
-        <div className="welcome-logo-area" title="Logo Placeholder (Logo will be added here)">
+        {/* App Logo */}
+        <div className="welcome-logo-area" title="Gurushake">
           <div className="welcome-logo-glow" />
-          <div className="welcome-logo-inner">
-            <Sparkles size={32} className="welcome-logo-icon" />
-          </div>
+          <img 
+            src="/app-icon.png" 
+            alt="Gurushake Logo" 
+            style={{ 
+              width: '100%', 
+              height: '100%', 
+              borderRadius: '20px', 
+              objectFit: 'cover',
+              position: 'relative',
+              zIndex: 1,
+              boxShadow: '0 4px 20px rgba(0,0,0,0.5)'
+            }} 
+          />
         </div>
 
         {/* Brand Name */}

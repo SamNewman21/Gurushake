@@ -1960,14 +1960,14 @@ input[type="range"]:hover::-webkit-slider-thumb {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 3.5rem 2.5rem;
+  padding: 2.75rem 1.75rem;
   background: rgba(13, 13, 20, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 28px;
   backdrop-filter: blur(28px);
   -webkit-backdrop-filter: blur(28px);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8), 0 0 50px rgba(0, 243, 255, 0.1);
-  gap: 1.75rem;
+  gap: 1.5rem;
   animation: scaleUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -2003,8 +2003,8 @@ input[type="range"]:hover::-webkit-slider-thumb {
 /* Logo Placeholder Area */
 .welcome-logo-area {
   position: relative;
-  width: 76px;
-  height: 76px;
+  width: 84px;
+  height: 84px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2040,13 +2040,14 @@ input[type="range"]:hover::-webkit-slider-thumb {
 
 /* Brand Title */
 .welcome-title {
-  font-size: 3.6rem;
+  font-size: clamp(2.2rem, 8.5vw, 3.6rem);
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   line-height: 1;
   margin: 0;
   font-family: var(--font-sans);
   user-select: none;
+  max-width: 100%;
 }
 
 .title-gradient {
