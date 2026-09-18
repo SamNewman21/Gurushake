@@ -2744,16 +2744,58 @@ input[type="range"]:hover::-webkit-slider-thumb {
     justify-content: center;
     overflow: hidden;
     box-sizing: border-box;
-    padding-top: max(0.5rem, env(safe-area-inset-top));
+    padding-top: calc(max(0.75rem, env(safe-area-inset-top)) + 0.5rem);
     padding-bottom: calc(75px + env(safe-area-inset-bottom) + 12px);
   }
 
-  .center-stage.with-video {
+  /* Protective safe-area top mask so content never overlaps Dynamic Island / Status Bar */
+  .center-stage::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(max(0.75rem, env(safe-area-inset-top)) + 0.45rem);
+    background: linear-gradient(180deg, #070709 72%, rgba(7, 7, 9, 0) 100%);
+    z-index: 55;
+    pointer-events: none;
+  }
+
+  .center-stage.with-video,
+  .center-stage.with-video.video-minimized {
     justify-content: flex-start;
-    padding-top: max(0.5rem, env(safe-area-inset-top));
+    padding-top: calc(max(0.75rem, env(safe-area-inset-top)) + 0.65rem) !important;
     overflow-y: auto;
     padding-left: 0.75rem;
     padding-right: 0.75rem;
+    gap: 0.65rem;
+  }
+
+  /* Stage video / YouTube card positioning on mobile */
+  .stage-video-card {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 16px;
+    margin: 0 auto;
+    position: relative;
+    z-index: 20;
+  }
+
+  .stage-video-card.is-minimized {
+    max-width: 100%;
+    border-radius: 12px;
+  }
+
+  .stage-video-card.is-minimized .stage-video-header {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .stage-video-title {
+    max-width: calc(100vw - 110px);
+  }
+
+  .stage-video-title-text {
+    max-width: calc(100vw - 170px);
   }
 
   .plate-wrapper {
@@ -2778,8 +2820,13 @@ input[type="range"]:hover::-webkit-slider-thumb {
   /* When mobile drawer is open, smoothly dock plate into upper viewport so it remains 100% visible while adjusting sliders */
   .center-stage.drawer-open {
     justify-content: flex-start;
-    padding-top: max(0.5rem, env(safe-area-inset-top));
+    padding-top: calc(max(0.75rem, env(safe-area-inset-top)) + 0.35rem) !important;
     padding-bottom: 0;
+  }
+
+  .center-stage.drawer-open.with-video,
+  .center-stage.drawer-open.with-video.video-minimized {
+    padding-top: calc(max(0.75rem, env(safe-area-inset-top)) + 0.35rem) !important;
   }
 
   .center-stage.drawer-open .plate-wrapper {
@@ -3051,4 +3098,25 @@ input[type="range"]:hover::-webkit-slider-thumb {
     from { opacity: 0.35; transform: translateY(5px); }
     to { opacity: 1; transform: translateY(0); }
   }
+
+  /* Prevent iOS automatic zoom on input focus and button double-taps */
+  input,
+  input[type="text"],
+  input[type="search"],
+  input[type="url"],
+  select,
+  textarea,
+  .yt-input {
+    font-size: 16px !important;
+    touch-action: manipulation;
+  }
+
+  .yt-load-btn,
+  .yt-chip,
+  .mobile-nav-btn,
+  .stage-video-mini-play,
+  .panel-collapse-btn {
+    touch-action: manipulation;
+  }
 }
+
