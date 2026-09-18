@@ -18,6 +18,9 @@ export class ChladniEngine {
     this.m = m;
   }
 
+  // Preallocated result object to eliminate GC allocations in 60-120fps particle loops
+  private result = { f: 0, intensity: 0, dx: 0, dy: 0 };
+
   /**
    * Evaluates the wave field f(x, y) and its exact analytical gradient.
    * f(x, y) = 0 defines the smooth nodal lines where sand comes to rest.
@@ -47,12 +50,11 @@ export class ChladniEngine {
     const dfdy = -this.m * Math.PI * cosNX * sinMY + this.c * this.n * Math.PI * cosMX * sinNY;
 
     // Gradient descent on f^2: force points directly toward nearest nodal line (f = 0)
-    return {
-      f,
-      intensity: Math.abs(f),
-      dx: f * dfdx,
-      dy: f * dfdy,
-    };
+    this.result.f = f;
+    this.result.intensity = Math.abs(f);
+    this.result.dx = f * dfdx;
+    this.result.dy = f * dfdy;
+    return this.result;
   }
 
   public getVibrationAt(x: number, y: number): number {

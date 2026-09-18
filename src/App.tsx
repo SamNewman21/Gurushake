@@ -6,6 +6,7 @@ import { CymaticsPlate } from './components/CymaticsPlate'
 import { WelcomePage } from './components/WelcomePage'
 import { ProModal } from './components/ProModal'
 import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
+import { detectDevicePerformance, type DevicePerformanceProfile } from './lib/devicePerformance'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { Capacitor } from '@capacitor/core'
 import { SplashScreen } from '@capacitor/splash-screen'
@@ -88,7 +89,11 @@ function App() {
   const [isPlaying, setIsPlaying] = useState(true)
   const [isAudioEnabled, setIsAudioEnabled] = useState(false)
   const [volume, setVolume] = useState(0.2)
-  const [particleCount, setParticleCount] = useState(20000)
+  const [devicePerf] = useState<DevicePerformanceProfile>(() => detectDevicePerformance())
+  const [particleCount, setParticleCount] = useState<number>(() => {
+    const perf = detectDevicePerformance()
+    return perf.defaultParticles
+  })
   const [baseFrequency, setBaseFrequency] = useState(100)
   const [particleColor, setParticleColor] = useState('#910808')
   const [freqInputStr, setFreqInputStr] = useState<string>('')
@@ -126,9 +131,8 @@ function App() {
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
 
-  // Gurushake Pro State (All features unlocked by default on iOS native app for App Store v1.0)
+  // Gurushake Pro State
   const [isPro, setIsPro] = useState<boolean>(() => {
-    if (Capacitor.isNativePlatform()) return true
     try {
       return localStorage.getItem('gurushake_is_pro') === 'true'
     } catch {
@@ -970,7 +974,7 @@ function App() {
     setM(preset.m)
     setBaseFrequency(preset.baseFrequency)
     setParticleColor(preset.particleColor)
-    setParticleCount(preset.particleCount)
+    setParticleCount(Math.min(preset.particleCount, devicePerf.maxParticles))
   }
 
   // Delete a saved preset
@@ -1544,7 +1548,7 @@ function App() {
               <div className="card-header-left">
                 {renderCardReorderHandle('right', 'card-density')}
                 <span className="card-title-text">
-                  <Layers size={14} />
+                  <Layers size={14} style={{ color: '#00f3ff' }} />
                   <span>Particle Density</span>
                 </span>
               </div>
@@ -1563,10 +1567,54 @@ function App() {
                     <span className="control-val">{(particleCount / 1000).toFixed(1)}k</span>
                   </div>
                   <input 
-                    type="range" min="5000" max="200000" step="5000" 
-                    value={particleCount} 
-                    onChange={(e) => setParticleCount(parseInt(e.target.value))} 
+                    type="range" 
+                    min={devicePerf.minParticles} 
+                    max={devicePerf.maxParticles} 
+                    step={devicePerf.stepParticles} 
+                    value={Math.min(particleCount, devicePerf.maxParticles)} 
+                    onChange={(e) => {
+                      triggerHaptic(ImpactStyle.Light)
+                      setParticleCount(parseInt(e.target.value))
+                    }} 
                   />
+                </div>
+
+                {/* Quick Density Presets */}
+                <div className="density-presets-row">
+                  {[
+                    { label: 'Light', count: devicePerf.minParticles + Math.round((devicePerf.defaultParticles - devicePerf.minParticles) * 0.4) },
+                    { label: 'Balanced', count: devicePerf.defaultParticles },
+                    { label: 'Max', count: devicePerf.maxParticles }
+                  ].map((pill) => (
+                    <button
+                      key={pill.label}
+                      type="button"
+                      className={`density-pill-btn ${Math.abs(particleCount - pill.count) < (devicePerf.stepParticles || 2000) ? 'active' : ''}`}
+                      onClick={() => {
+                        triggerHaptic(ImpactStyle.Medium)
+                        setParticleCount(pill.count)
+                      }}
+                    >
+                      <span>{pill.label}</span>
+                      <span className="density-pill-count">{(pill.count / 1000).toFixed(0)}k</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Device Hardware Limit Badge */}
+                <div className="density-device-banner">
+                  <div className="density-device-header">
+                    <Zap size={12} className="density-device-icon" />
+                    <span className="density-device-title">{devicePerf.tierBadge}</span>
+                    <span className="density-device-limit">Max {(devicePerf.maxParticles / 1000).toFixed(0)}k</span>
+                  </div>
+                  <p className="density-device-desc">
+                    {devicePerf.tier === 'low' 
+                      ? 'Density capped to 20k to guarantee fluid 60 FPS on older phone hardware.'
+                      : devicePerf.tier === 'standard'
+                      ? 'Tuned for smooth 60-120 FPS without thermal throttling.'
+                      : 'High-power desktop rendering profile.'}
+                  </p>
                 </div>
               </div>
             )}
@@ -1848,6 +1896,19 @@ function App() {
                   <Sliders size={14} style={{ color: '#00f3ff' }} />
                   <span>Sound System & EQ</span>
                 </span>
+                {!isPro && (
+                  <span 
+                    className="card-pro-tag"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      triggerHaptic()
+                      setShowProModal(true)
+                    }}
+                    title="Unlock with Gurushake Pro"
+                  >
+                    <Sparkles size={10} /> PRO
+                  </span>
+                )}
               </div>
               <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-volume', index, total)}
@@ -1898,106 +1959,130 @@ function App() {
                   />
                 </div>
 
-                {/* Timbre Selection Section */}
-                <div className="sound-section-divider">
-                  <span>SYNTHESIS TIMBRE</span>
-                </div>
-                <div className="timbre-chips-grid">
-                  {(
-                    [
-                      { id: 'warm', label: 'Warmth', desc: 'Harmonics' },
-                      { id: 'sine', label: 'Pure', desc: 'Sine Wave' },
-                      { id: 'triangle', label: 'Soft', desc: 'Triangle' },
-                      { id: 'sawtooth', label: 'Crisp', desc: 'Sawtooth' },
-                    ] as const
-                  ).map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => handleTimbreSelect(t.id)}
-                      className={`timbre-chip ${soundTimbre === t.id ? 'active' : ''}`}
-                      title={`${t.label} Timbre (${t.desc})`}
-                    >
-                      <span className="timbre-chip-title">{t.label}</span>
-                      <span className="timbre-chip-sub">{t.desc}</span>
-                    </button>
-                  ))}
-                </div>
-
-                {/* 3-Band Equalizer Section */}
-                <div className="sound-section-divider">
-                  <span>3-BAND MASTER EQUALIZER</span>
-                </div>
-
-                {/* EQ Presets Bar */}
-                <div className="eq-presets-bar">
-                  {(
-                    [
-                      { id: 'flat', label: 'Flat' },
-                      { id: 'bass', label: 'Bass Boost' },
-                      { id: 'crystal', label: 'Crystal' },
-                      { id: 'warm', label: 'Warm' },
-                    ] as const
-                  ).map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => handleApplyEqPreset(p.id)}
-                      className={`eq-preset-chip ${activeEqPreset === p.id ? 'active' : ''}`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* 3 Equalizer Sliders */}
-                <div className="eq-bands-container">
-                  {/* Bass Band */}
-                  <div className="eq-band-item">
-                    <div className="eq-band-header">
-                      <span className="eq-band-title">LOW (120 Hz)</span>
-                      <span className="eq-band-val">{eqLow > 0 ? `+${eqLow}` : eqLow} dB</span>
+                {!isPro ? (
+                  <div 
+                    className="sound-pro-banner"
+                    onClick={() => {
+                      triggerHaptic()
+                      setShowProModal(true)
+                    }}
+                  >
+                    <div className="sound-pro-banner-glow" />
+                    <div className="sound-pro-banner-body">
+                      <div className="sound-pro-banner-icon">
+                        <Sparkles size={18} />
+                      </div>
+                      <div className="sound-pro-banner-info">
+                        <div className="sound-pro-banner-title">PRO Sound Suite</div>
+                        <div className="sound-pro-banner-sub">Unlock 4 Synthesis Timbres, Studio Master EQ & Limiter</div>
+                      </div>
+                      <button className="sound-pro-banner-btn">UNLOCK</button>
                     </div>
-                    <input 
-                      type="range" min="-12" max="12" step="1" 
-                      value={eqLow} 
-                      onChange={(e) => handleEqSlider('low', parseInt(e.target.value, 10))}
-                      className="eq-band-slider bass"
-                    />
                   </div>
-
-                  {/* Mid Band */}
-                  <div className="eq-band-item">
-                    <div className="eq-band-header">
-                      <span className="eq-band-title">MID (1 kHz)</span>
-                      <span className="eq-band-val">{eqMid > 0 ? `+${eqMid}` : eqMid} dB</span>
+                ) : (
+                  <>
+                    {/* Timbre Selection Section */}
+                    <div className="sound-section-divider">
+                      <span>SYNTHESIS TIMBRE</span>
                     </div>
-                    <input 
-                      type="range" min="-12" max="12" step="1" 
-                      value={eqMid} 
-                      onChange={(e) => handleEqSlider('mid', parseInt(e.target.value, 10))}
-                      className="eq-band-slider mid"
-                    />
-                  </div>
-
-                  {/* Treble Band */}
-                  <div className="eq-band-item">
-                    <div className="eq-band-header">
-                      <span className="eq-band-title">HIGH (7 kHz)</span>
-                      <span className="eq-band-val">{eqHigh > 0 ? `+${eqHigh}` : eqHigh} dB</span>
+                    <div className="timbre-chips-grid">
+                      {(
+                        [
+                          { id: 'warm', label: 'Warmth', desc: 'Harmonics' },
+                          { id: 'sine', label: 'Pure', desc: 'Sine Wave' },
+                          { id: 'triangle', label: 'Soft', desc: 'Triangle' },
+                          { id: 'sawtooth', label: 'Crisp', desc: 'Sawtooth' },
+                        ] as const
+                      ).map((t) => (
+                        <button
+                          key={t.id}
+                          onClick={() => handleTimbreSelect(t.id)}
+                          className={`timbre-chip ${soundTimbre === t.id ? 'active' : ''}`}
+                          title={`${t.label} Timbre (${t.desc})`}
+                        >
+                          <span className="timbre-chip-title">{t.label}</span>
+                          <span className="timbre-chip-sub">{t.desc}</span>
+                        </button>
+                      ))}
                     </div>
-                    <input 
-                      type="range" min="-12" max="12" step="1" 
-                      value={eqHigh} 
-                      onChange={(e) => handleEqSlider('high', parseInt(e.target.value, 10))}
-                      className="eq-band-slider high"
-                    />
-                  </div>
-                </div>
 
-                {/* Studio Limiter / Dynamics Protector Footer Notice */}
-                <div className="eq-limiter-badge">
-                  <Zap size={11} className="limiter-icon" />
-                  <span>Master Studio Limiter Active • 0-Clip Protection</span>
-                </div>
+                    {/* 3-Band Equalizer Section */}
+                    <div className="sound-section-divider">
+                      <span>3-BAND MASTER EQUALIZER</span>
+                    </div>
+
+                    {/* EQ Presets Bar */}
+                    <div className="eq-presets-bar">
+                      {(
+                        [
+                          { id: 'flat', label: 'Flat' },
+                          { id: 'bass', label: 'Bass Boost' },
+                          { id: 'crystal', label: 'Crystal' },
+                          { id: 'warm', label: 'Warm' },
+                        ] as const
+                      ).map((p) => (
+                        <button
+                          key={p.id}
+                          onClick={() => handleApplyEqPreset(p.id)}
+                          className={`eq-preset-chip ${activeEqPreset === p.id ? 'active' : ''}`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* 3 Equalizer Sliders */}
+                    <div className="eq-bands-container">
+                      {/* Bass Band */}
+                      <div className="eq-band-item">
+                        <div className="eq-band-header">
+                          <span className="eq-band-title">LOW (120 Hz)</span>
+                          <span className="eq-band-val">{eqLow > 0 ? `+${eqLow}` : eqLow} dB</span>
+                        </div>
+                        <input 
+                          type="range" min="-12" max="12" step="1" 
+                          value={eqLow} 
+                          onChange={(e) => handleEqSlider('low', parseInt(e.target.value, 10))}
+                          className="eq-band-slider bass"
+                        />
+                      </div>
+
+                      {/* Mid Band */}
+                      <div className="eq-band-item">
+                        <div className="eq-band-header">
+                          <span className="eq-band-title">MID (1 kHz)</span>
+                          <span className="eq-band-val">{eqMid > 0 ? `+${eqMid}` : eqMid} dB</span>
+                        </div>
+                        <input 
+                          type="range" min="-12" max="12" step="1" 
+                          value={eqMid} 
+                          onChange={(e) => handleEqSlider('mid', parseInt(e.target.value, 10))}
+                          className="eq-band-slider mid"
+                        />
+                      </div>
+
+                      {/* Treble Band */}
+                      <div className="eq-band-item">
+                        <div className="eq-band-header">
+                          <span className="eq-band-title">HIGH (7 kHz)</span>
+                          <span className="eq-band-val">{eqHigh > 0 ? `+${eqHigh}` : eqHigh} dB</span>
+                        </div>
+                        <input 
+                          type="range" min="-12" max="12" step="1" 
+                          value={eqHigh} 
+                          onChange={(e) => handleEqSlider('high', parseInt(e.target.value, 10))}
+                          className="eq-band-slider high"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Studio Limiter / Dynamics Protector Footer Notice */}
+                    <div className="eq-limiter-badge">
+                      <Zap size={11} className="limiter-icon" />
+                      <span>Master Studio Limiter Active • 0-Clip Protection</span>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </section>
@@ -2366,7 +2451,7 @@ function App() {
             }}
           >
             <Sliders size={18} />
-            <span className="mobile-nav-label">Pattern & EQ</span>
+            <span className="mobile-nav-label">Pattern & Density</span>
           </button>
 
           <button 
@@ -2417,29 +2502,20 @@ function App() {
             <span className="mobile-nav-label">Presets</span>
           </button>
 
-          {Capacitor.isNativePlatform() ? (
-            <button 
-              className="mobile-nav-btn"
-              onClick={() => {
-                triggerHaptic()
-                setShowWelcome(true)
-              }}
-            >
-              <Sparkles size={18} />
-              <span className="mobile-nav-label">Guide</span>
-            </button>
-          ) : (
-            <button 
-              className="mobile-nav-btn pro-btn"
-              onClick={() => {
-                triggerHaptic()
+          <button 
+            className={`mobile-nav-btn ${!isPro ? 'pro-btn' : ''}`}
+            onClick={() => {
+              triggerHaptic()
+              if (!isPro) {
                 setShowProModal(true)
-              }}
-            >
-              <Sparkles size={18} />
-              <span className="mobile-nav-label">{isPro ? 'Pro' : 'Go Pro'}</span>
-            </button>
-          )}
+              } else {
+                setShowWelcome(true)
+              }
+            }}
+          >
+            <Sparkles size={18} />
+            <span className="mobile-nav-label">{!isPro ? 'Go Pro' : 'Guide'}</span>
+          </button>
         </nav>
 
         {/* MOBILE BOTTOM DRAWER / SHEET */}
@@ -2477,7 +2553,7 @@ function App() {
               </div>
               <div className="mobile-drawer-header">
                 <div className="mobile-drawer-title">
-                  {mobileTab === 'tone' && <><Sliders size={16} style={{ color: '#00f3ff' }} /><span>Pattern, Freq & EQ</span></>}
+                  {mobileTab === 'tone' && <><Sliders size={16} style={{ color: '#00f3ff' }} /><span>Pattern, Freq & Density</span></>}
                   {mobileTab === 'visuals' && <><Palette size={16} style={{ color: '#ff0077' }} /><span>Visuals & Color</span></>}
                   {mobileTab === 'motion' && <><Activity size={16} style={{ color: '#eab308' }} /><span>Plate Motion & Pulse</span></>}
                   {mobileTab === 'media' && <><Music size={16} style={{ color: '#a855f7' }} /><span>Media & Microphone</span></>}
@@ -2537,13 +2613,13 @@ function App() {
                   <>
                     {renderLeftCard('card-modes', 0)}
                     {renderLeftCard('card-freq', 1)}
-                    {renderRightCard('card-volume', 2)}
+                    {renderRightCard('card-density', 2)}
                   </>
                 )}
                 {mobileTab === 'visuals' && (
                   <>
                     {renderRightCard('card-color', 0)}
-                    {renderRightCard('card-particles', 1)}
+                    {renderRightCard('card-board', 1)}
                     {renderRightCard('card-zoom', 2)}
                   </>
                 )}
@@ -2558,6 +2634,7 @@ function App() {
                     {renderLeftCard('card-yt', 0)}
                     {renderLeftCard('card-mic', 1)}
                     {renderLeftCard('card-media', 2)}
+                    {renderRightCard('card-volume', 3)}
                   </>
                 )}
                 {mobileTab === 'presets' && (
