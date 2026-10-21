@@ -365,7 +365,7 @@ function App() {
     setCollapsedCards((prev) => {
       const next = { ...prev }
       const keys = panel === 'left' 
-        ? ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-tone', 'card-modes']
+        ? ['card-freq', 'card-yt', 'card-media']
         : ['card-color', 'card-density', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
       keys.forEach((k) => {
         next[k] = collapse
@@ -397,7 +397,7 @@ function App() {
   }
 
   // Card Order state with localStorage persistence
-  const DEFAULT_LEFT_CARDS = ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-tone', 'card-modes']
+  const DEFAULT_LEFT_CARDS = ['card-freq', 'card-yt', 'card-media']
   const DEFAULT_RIGHT_CARDS = ['card-color', 'card-density', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
 
   const [leftCardOrder, setLeftCardOrder] = useState<string[]>(() => {
@@ -1092,6 +1092,26 @@ function App() {
               </div>
               <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-freq', index, total)}
+
+                {/* Mic input icon button inside resonant frequency panel header */}
+                <button
+                  type="button"
+                  className={`card-header-mic-btn ${isMicEnabled ? 'active' : ''}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    triggerHaptic(ImpactStyle.Medium)
+                    handleToggleMic()
+                  }}
+                  title={isMicEnabled ? (detectedMicFreq > 0 ? `Microphone Listening (${detectedMicFreq} Hz) - Click to Stop` : 'Microphone Listening - Click to Stop') : 'Turn On Live Microphone Input'}
+                >
+                  {isMicEnabled ? <Mic size={13} className="animate-pulse" /> : <MicOff size={13} />}
+                  {isMicEnabled && (
+                    <span className="card-header-mic-badge">
+                      {detectedMicFreq > 0 ? `${detectedMicFreq}Hz` : 'LIVE'}
+                    </span>
+                  )}
+                </button>
+
                 {collapsedCards['card-freq'] ? (
                   <span className="card-collapsed-summary">{resonantFrequency} Hz</span>
                 ) : (
@@ -1103,20 +1123,46 @@ function App() {
             
             {!collapsedCards['card-freq'] && (
               <div className="card-body">
-                <div className="stat-value-group">
-                  <input
-                    type="number"
-                    min="0"
-                    max="5000"
-                    placeholder="0"
-                    value={inputValue}
-                    onChange={(e) => handleSetResonantFrequencyInput(e.target.value)}
-                    onBlur={() => setFreqInputStr('')}
-                    className="stat-value-input"
-                    title="Type any target resonant frequency in Hz (0 clears particles)"
-                  />
-                  <span className="stat-unit">Hz</span>
+                {/* Main Frequency Stat & Direct Edit */}
+                <div className="stat-freq-row">
+                  <div className="stat-value-group">
+                    <input
+                      type="number"
+                      min="0"
+                      max="5000"
+                      placeholder="0"
+                      value={inputValue}
+                      onChange={(e) => handleSetResonantFrequencyInput(e.target.value)}
+                      onBlur={() => setFreqInputStr('')}
+                      className="stat-value-input"
+                      title="Type any target resonant frequency in Hz (0 clears particles)"
+                    />
+                    <span className="stat-unit">Hz</span>
+                  </div>
+
+                  {/* Mic input pill toggle */}
+                  <button
+                    type="button"
+                    className={`freq-mic-pill-btn ${isMicEnabled ? 'active' : ''}`}
+                    onClick={() => {
+                      triggerHaptic(ImpactStyle.Medium)
+                      handleToggleMic()
+                    }}
+                    title={isMicEnabled ? 'Microphone Active - Click to Stop' : 'Turn On Live Microphone Input'}
+                  >
+                    {isMicEnabled ? <Mic size={14} className="animate-pulse" /> : <MicOff size={14} />}
+                    <span>{isMicEnabled ? (detectedMicFreq > 0 ? `${detectedMicFreq} Hz` : 'LIVE MIC') : 'MIC INPUT'}</span>
+                  </button>
                 </div>
+
+                {/* If mic is on and detected pitch, show live pitch indicator */}
+                {isMicEnabled && detectedMicFreq > 0 && (
+                  <div className="mic-live-pitch-strip">
+                    <span className="mic-live-pitch-label">Live Mic Detected:</span>
+                    <span className="mic-live-pitch-note">{getNoteName(detectedMicFreq)}</span>
+                    <span className="mic-live-pitch-hz">({detectedMicFreq} Hz)</span>
+                  </div>
+                )}
 
                 {/* Direct Slider for Resonant Frequency */}
                 <div className="direct-freq-group">
@@ -1129,6 +1175,88 @@ function App() {
                     value={resonantFrequency} 
                     onChange={(e) => handleSetResonantFrequencyInput(e.target.value)} 
                   />
+                </div>
+
+                {/* Resonant Modes (N, M) Section */}
+                <div className="panel-sub-section">
+                  <div className="panel-sub-header">
+                    <div className="panel-sub-title">
+                      <Sliders size={12} style={{ color: '#00f3ff' }} />
+                      <span>Resonant Modes</span>
+                    </div>
+                    <span className="panel-sub-tag">({n}, {m})</span>
+                  </div>
+
+                  <div className="control-item">
+                    <div className="control-header">
+                      <span className="control-label">Horizontal Pattern (N)</span>
+                      <span className="control-val">{n}</span>
+                    </div>
+                    <input 
+                      type="range" min="1" max="20" step="0.25" 
+                      value={n} 
+                      onChange={(e) => {
+                        triggerHaptic(ImpactStyle.Light)
+                        setFreqInputStr('')
+                        setN(parseFloat(e.target.value))
+                      }} 
+                    />
+                  </div>
+                  
+                  <div className="control-item" style={{ marginTop: '0.45rem' }}>
+                    <div className="control-header">
+                      <span className="control-label">Vertical Pattern (M)</span>
+                      <span className="control-val">{m}</span>
+                    </div>
+                    <input 
+                      type="range" min="1" max="20" step="0.25" 
+                      value={m} 
+                      onChange={(e) => {
+                        triggerHaptic(ImpactStyle.Light)
+                        setFreqInputStr('')
+                        setM(parseFloat(e.target.value))
+                      }} 
+                    />
+                  </div>
+                </div>
+
+                {/* Base Tone Tuning Section */}
+                <div className="panel-sub-section">
+                  <div className="panel-sub-header">
+                    <div className="panel-sub-title">
+                      <Zap size={12} style={{ color: '#eab308' }} />
+                      <span>Base Tone Tuning</span>
+                    </div>
+                    <span className="panel-sub-tag">{baseFrequency} Hz</span>
+                  </div>
+
+                  <div className="control-item">
+                    <div className="control-header">
+                      <span className="control-label">Base Tone</span>
+                      <span className="control-val">{baseFrequency}Hz</span>
+                    </div>
+                    <input 
+                      type="range" min="0" max="1500" step="1" 
+                      value={baseFrequency} 
+                      onChange={(e) => handleBaseFreqSliderChange(parseInt(e.target.value))} 
+                    />
+                  </div>
+
+                  <div className="preset-grid" style={{ marginTop: '0.5rem' }}>
+                    {[40, 432, 528].map((freq) => (
+                      <button 
+                        key={freq}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(ImpactStyle.Light)
+                          handleBaseFreqSliderChange(freq)
+                        }}
+                        className={`preset-btn ${baseFrequency === freq ? 'active' : ''}`}
+                      >
+                        {freq} Hz
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -2713,16 +2841,13 @@ function App() {
               <div className="mobile-drawer-content custom-scrollbar">
                 {mobileTab === 'tone' && (
                   <>
-                    {renderLeftCard('card-modes', 0)}
-                    {renderLeftCard('card-freq', 1)}
-                    {renderRightCard('card-density', 2)}
+                    {renderLeftCard('card-freq', 0)}
+                    {renderRightCard('card-density', 1)}
                   </>
                 )}
                 {mobileTab === 'visuals' && (
                   <>
                     {renderRightCard('card-color', 0)}
-                    {renderRightCard('card-board', 1)}
-                    {renderRightCard('card-zoom', 2)}
                   </>
                 )}
                 {mobileTab === 'motion' && (
@@ -2734,9 +2859,8 @@ function App() {
                 {mobileTab === 'media' && (
                   <>
                     {renderLeftCard('card-yt', 0)}
-                    {renderLeftCard('card-mic', 1)}
-                    {renderLeftCard('card-media', 2)}
-                    {renderRightCard('card-volume', 3)}
+                    {renderLeftCard('card-media', 1)}
+                    {renderRightCard('card-volume', 2)}
                   </>
                 )}
                 {mobileTab === 'presets' && (
