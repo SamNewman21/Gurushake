@@ -313,6 +313,144 @@ body {
   transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1), height 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Built-in Board Size Overlay (in bottom right corner of board) */
+.board-size-overlay {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  width: 232px;
+  max-width: calc(100% - 28px);
+  padding: 0.6rem 0.75rem;
+  border-radius: 14px;
+  background: rgba(10, 12, 18, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 
+    0 10px 30px rgba(0, 0, 0, 0.8),
+    0 0 20px rgba(0, 243, 255, 0.08);
+  z-index: 25;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px) scale(0.97);
+  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.plate-wrapper:hover .board-size-overlay,
+.board-size-overlay:hover,
+.board-size-overlay:focus-within,
+.board-size-overlay.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+}
+
+.board-size-overlay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+}
+
+.board-size-overlay-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.board-size-icon {
+  color: #00f3ff;
+}
+
+.board-size-overlay-badge {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(0, 243, 255, 0.12);
+  border: 1px solid rgba(0, 243, 255, 0.35);
+  color: #00f3ff;
+  letter-spacing: 0.03em;
+}
+
+.board-size-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.45rem;
+}
+
+.board-size-slider-label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: #94a3b8;
+  min-width: 32px;
+}
+
+.board-size-range-input {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.15);
+  outline: none;
+  cursor: pointer;
+  accent-color: #00f3ff;
+  transition: all 0.2s ease;
+}
+
+.board-size-range-input:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.board-size-val-text {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #fff;
+  min-width: 32px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-size-presets {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.3rem;
+}
+
+.board-size-preset-btn {
+  padding: 0.25rem 0.1rem;
+  font-size: 0.64rem;
+  font-weight: 600;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+  touch-action: manipulation;
+}
+
+.board-size-preset-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.board-size-preset-btn.active {
+  background: rgba(0, 243, 255, 0.15);
+  border-color: #00f3ff;
+  color: #00f3ff;
+  box-shadow: 0 0 10px rgba(0, 243, 255, 0.2);
+}
+
 .size-presets-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -2815,6 +2953,13 @@ input[type="range"]:hover::-webkit-slider-thumb {
     justify-content: center;
     flex-shrink: 0;
     transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .board-size-overlay {
+    bottom: 10px;
+    right: 10px;
+    width: min(210px, calc(100% - 20px));
+    padding: 0.5rem 0.65rem;
   }
 
   /* When mobile drawer is open, smoothly dock plate into upper viewport so it remains 100% visible while adjusting sliders */

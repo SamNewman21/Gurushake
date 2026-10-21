@@ -195,6 +195,60 @@ function App() {
 
   // Board Size / Scale (0.5 to 1.5)
   const [plateScale, setPlateScale] = useState<number>(1.0)
+  const [isBoardHovered, setIsBoardHovered] = useState<boolean>(false)
+  const [isInteractingScale, setIsInteractingScale] = useState<boolean>(false)
+  const plateHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const plateWrapperRef = useRef<HTMLDivElement | null>(null)
+
+  // Keep slider active and visible while user is actively dragging the slider
+  useEffect(() => {
+    const handlePointerUp = () => {
+      setIsInteractingScale(false)
+    }
+    window.addEventListener('mouseup', handlePointerUp)
+    window.addEventListener('touchend', handlePointerUp)
+    return () => {
+      window.removeEventListener('mouseup', handlePointerUp)
+      window.removeEventListener('touchend', handlePointerUp)
+    }
+  }, [])
+
+  const handleStageMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    if (!plateWrapperRef.current) return
+    const rect = plateWrapperRef.current.getBoundingClientRect()
+    // Generous 50px hover boundary around the board
+    const margin = 50
+    const isAround = (
+      e.clientX >= rect.left - margin &&
+      e.clientX <= rect.right + margin &&
+      e.clientY >= rect.top - margin &&
+      e.clientY <= rect.bottom + margin
+    )
+    if (isAround) {
+      if (plateHoverTimeoutRef.current) {
+        clearTimeout(plateHoverTimeoutRef.current)
+        plateHoverTimeoutRef.current = null
+      }
+      setIsBoardHovered(true)
+    } else if (!isInteractingScale) {
+      if (!plateHoverTimeoutRef.current) {
+        plateHoverTimeoutRef.current = setTimeout(() => {
+          setIsBoardHovered(false)
+          plateHoverTimeoutRef.current = null
+        }, 500)
+      }
+    }
+  }
+
+  const handleStageMouseLeave = () => {
+    if (!isInteractingScale) {
+      if (plateHoverTimeoutRef.current) clearTimeout(plateHoverTimeoutRef.current)
+      plateHoverTimeoutRef.current = setTimeout(() => {
+        setIsBoardHovered(false)
+        plateHoverTimeoutRef.current = null
+      }, 400)
+    }
+  }
 
   // Rhythmic Pulse & Tempo state
   const [isPulsing, setIsPulsing] = useState<boolean>(false)
@@ -312,7 +366,7 @@ function App() {
       const next = { ...prev }
       const keys = panel === 'left' 
         ? ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-tone', 'card-modes']
-        : ['card-color', 'card-density', 'card-board', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
+        : ['card-color', 'card-density', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
       keys.forEach((k) => {
         next[k] = collapse
       })
@@ -344,7 +398,7 @@ function App() {
 
   // Card Order state with localStorage persistence
   const DEFAULT_LEFT_CARDS = ['card-freq', 'card-media', 'card-mic', 'card-yt', 'card-tone', 'card-modes']
-  const DEFAULT_RIGHT_CARDS = ['card-color', 'card-density', 'card-board', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
+  const DEFAULT_RIGHT_CARDS = ['card-color', 'card-density', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
 
   const [leftCardOrder, setLeftCardOrder] = useState<string[]>(() => {
     try {
@@ -2187,7 +2241,11 @@ function App() {
       </aside>
 
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
-      <section className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''} ${isVideoMinimized ? 'video-minimized' : ''} ${mobileTab ? 'drawer-open' : ''} ${isDrawerExpanded ? 'expanded-drawer' : ''}`}>
+      <section 
+        className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''} ${isVideoMinimized ? 'video-minimized' : ''} ${mobileTab ? 'drawer-open' : ''} ${isDrawerExpanded ? 'expanded-drawer' : ''}`}
+        onMouseMove={handleStageMouseMove}
+        onMouseLeave={handleStageMouseLeave}
+      >
 
 
         {/* Synchronized Video Player Above Plate (File or YouTube URL) */}
@@ -2337,8 +2395,33 @@ function App() {
         )}
 
         <div 
+          ref={plateWrapperRef}
           className="plate-wrapper"
           style={{ '--plate-scale': plateScale } as React.CSSProperties}
+          onMouseEnter={() => {
+            if (plateHoverTimeoutRef.current) {
+              clearTimeout(plateHoverTimeoutRef.current)
+              plateHoverTimeoutRef.current = null
+            }
+            setIsBoardHovered(true)
+          }}
+          onMouseLeave={() => {
+            if (!isInteractingScale) {
+              if (plateHoverTimeoutRef.current) clearTimeout(plateHoverTimeoutRef.current)
+              plateHoverTimeoutRef.current = setTimeout(() => {
+                setIsBoardHovered(false)
+                plateHoverTimeoutRef.current = null
+              }, 400)
+            }
+          }}
+          onClick={() => {
+            setIsBoardHovered(true)
+            if (plateHoverTimeoutRef.current) clearTimeout(plateHoverTimeoutRef.current)
+            plateHoverTimeoutRef.current = setTimeout(() => {
+              setIsBoardHovered(false)
+              plateHoverTimeoutRef.current = null
+            }, 4000)
+          }}
         >
           <CymaticsPlate 
             key="full-plate-v4"
@@ -2365,6 +2448,59 @@ function App() {
               <span className="drag-overlay-sub">Instantly load & visualize Cymatics</span>
             </div>
           )}
+
+          {/* Built-in Board Size Adjuster in Bottom Right Corner */}
+          <div 
+            className={`board-size-overlay ${isBoardHovered || isInteractingScale ? 'is-visible' : ''}`}
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div className="board-size-overlay-header">
+              <div className="board-size-overlay-title">
+                <Scaling size={12} className="board-size-icon" />
+                <span>BOARD SIZE</span>
+              </div>
+              <span className="board-size-overlay-badge">{Math.round(plateScale * 100)}%</span>
+            </div>
+
+            <div className="board-size-slider-row">
+              <span className="board-size-slider-label">Scale</span>
+              <input 
+                type="range" 
+                min="0.5" 
+                max="1.5" 
+                step="0.05" 
+                value={plateScale} 
+                onMouseDown={() => setIsInteractingScale(true)}
+                onTouchStart={() => setIsInteractingScale(true)}
+                onChange={(e) => setPlateScale(parseFloat(e.target.value))}
+                className="board-size-range-input"
+                aria-label="Board Size Scale Slider"
+              />
+              <span className="board-size-val-text">{Math.round(plateScale * 100)}%</span>
+            </div>
+
+            <div className="board-size-presets">
+              {[
+                { label: '70%', val: 0.7 },
+                { label: 'Default', val: 1.0 },
+                { label: '125%', val: 1.25 },
+                { label: '150%', val: 1.5 },
+              ].map((preset) => (
+                <button
+                  key={preset.val}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(ImpactStyle.Light)
+                    setPlateScale(preset.val)
+                  }}
+                  className={`board-size-preset-btn ${Math.abs(plateScale - preset.val) < 0.01 ? 'active' : ''}`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         {/* PLAYBACK & RESET CONTROLS BELOW THE PATTERN */}
