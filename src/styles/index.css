@@ -3112,99 +3112,104 @@ input[type="range"]:hover::-webkit-slider-thumb {
   }
 
   .yt-load-btn,
-  .yt-chip,
   .mobile-nav-btn,
   .stage-video-mini-play,
   .panel-collapse-btn {
     touch-action: manipulation;
   }
+}
 
-  /* Particle Density Presets & Performance Banner (Mobile) */
-  .density-presets-row {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.45rem;
-    margin-top: 0.6rem;
-  }
+/* Particle Density Presets & Performance Banner (Global & Mobile) */
+.density-presets-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
 
-  .density-pill-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 0.45rem 0.25rem;
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    color: var(--text-dim, #9ca3af);
-    cursor: pointer;
-    transition: all 0.2s ease;
-    font-size: 0.74rem;
-    font-weight: 600;
-    touch-action: manipulation;
-  }
+.density-pill-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 0.3rem;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-dim, #9ca3af);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 0.74rem;
+  font-weight: 600;
+  touch-action: manipulation;
+}
 
-  .density-pill-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
-    border-color: rgba(255, 255, 255, 0.18);
-  }
+.density-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.18);
+}
 
-  .density-pill-btn.active {
-    background: rgba(0, 243, 255, 0.12);
-    border-color: #00f3ff;
-    color: #00f3ff;
-    box-shadow: 0 0 12px rgba(0, 243, 255, 0.25);
-  }
+.density-pill-btn.active {
+  background: rgba(0, 243, 255, 0.12);
+  border-color: #00f3ff;
+  color: #00f3ff;
+  box-shadow: 0 0 12px rgba(0, 243, 255, 0.25);
+}
 
-  .density-pill-count {
-    font-size: 0.62rem;
-    opacity: 0.8;
-    margin-top: 2px;
-  }
+.density-pill-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
 
-  .density-device-banner {
-    margin-top: 0.65rem;
-    padding: 0.55rem 0.7rem;
-    border-radius: 8px;
-    background: rgba(0, 243, 255, 0.04);
-    border: 1px solid rgba(0, 243, 255, 0.15);
-  }
+.density-pill-count {
+  font-size: 0.62rem;
+  opacity: 0.8;
+  margin-top: 2px;
+}
 
-  .density-device-header {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-  }
+.density-device-banner {
+  margin-top: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: rgba(0, 243, 255, 0.04);
+  border: 1px solid rgba(0, 243, 255, 0.15);
+}
 
-  .density-device-icon {
-    color: #00f3ff;
-    flex-shrink: 0;
-  }
+.density-device-header {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
 
-  .density-device-title {
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #00f3ff;
-    letter-spacing: 0.04em;
-  }
+.density-device-icon {
+  color: #00f3ff;
+  flex-shrink: 0;
+}
 
-  .density-device-limit {
-    margin-left: auto;
-    font-size: 0.66rem;
-    font-weight: 600;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: rgba(0, 243, 255, 0.12);
-    color: #00f3ff;
-  }
+.density-device-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #00f3ff;
+  letter-spacing: 0.04em;
+}
 
-  .density-device-desc {
-    margin: 0.35rem 0 0 0;
-    font-size: 0.68rem;
-    color: rgba(255, 255, 255, 0.62);
-    line-height: 1.35;
-  }
+.density-device-limit {
+  margin-left: auto;
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(0, 243, 255, 0.12);
+  color: #00f3ff;
+}
+
+.density-device-desc {
+  margin: 0.35rem 0 0 0;
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.62);
+  line-height: 1.35;
 }
 
 /* Card PRO Tag */

@@ -1315,40 +1315,6 @@ function App() {
                     <span>{ytError}</span>
                   </div>
                 )}
-
-                <div className="yt-quick-chips">
-                  <span className="yt-chip-label">Quick Try:</span>
-                  <button
-                    type="button"
-                    className="yt-chip"
-                    onClick={() => {
-                      setYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
-                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=saJbusrHlTU')
-                    }}
-                  >
-                    432Hz Sound
-                  </button>
-                  <button
-                    type="button"
-                    className="yt-chip"
-                    onClick={() => {
-                      setYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
-                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
-                    }}
-                  >
-                    Synth Pop
-                  </button>
-                  <button
-                    type="button"
-                    className="yt-chip"
-                    onClick={() => {
-                      setYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
-                      handleLoadYoutubeUrl('https://www.youtube.com/watch?v=Q3oItpVa9fs')
-                    }}
-                  >
-                    Cymatics
-                  </button>
-                </div>
               </div>
             )}
           </section>
@@ -1595,7 +1561,7 @@ function App() {
                         setParticleCount(pill.count)
                       }}
                     >
-                      <span>{pill.label}</span>
+                      <span className="density-pill-label">{pill.label}</span>
                       <span className="density-pill-count">{(pill.count / 1000).toFixed(0)}k</span>
                     </button>
                   ))}
