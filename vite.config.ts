@@ -98,6 +98,7 @@ function youtubeProxyPlugin(): Plugin {
               '--no-check-certificate',
               '--no-warnings',
               '--no-simulate',
+              '--no-playlist',
               '--print',
               '%(title)s###%(duration)s',
               '-f',
