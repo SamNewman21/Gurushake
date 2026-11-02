@@ -589,12 +589,45 @@ body {
 
 .stage-video-card.is-minimized .stage-video-header {
   border-bottom: none;
-  padding: 0.4rem 0.75rem;
+  padding: 0.42rem 0.75rem 0.25rem;
   transition: background 0.2s ease;
 }
 
 .stage-video-card.is-minimized .stage-video-header:hover {
   background: rgba(255, 255, 255, 0.04);
+}
+
+.stage-video-timeline-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.2rem 0.8rem 0.5rem;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.stage-video-time-text {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+  min-width: 28px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.stage-video-scrubber {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  outline: none;
+  cursor: pointer;
+  accent-color: #a855f7;
+  margin: 0;
+}
+
+.stage-video-scrubber:hover {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .stage-video-title {

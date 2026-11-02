@@ -2633,6 +2633,25 @@ function App() {
               </div>
             </div>
 
+            {/* Interactive Timeline Scrubber & Time Readout (visible both minimized and expanded) */}
+            <div 
+              className="stage-video-timeline-row"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className="stage-video-time-text">{formatTime(mediaCurrentTime)}</span>
+              <input 
+                type="range"
+                min="0"
+                max={mediaDuration || 100}
+                step="0.1"
+                value={mediaCurrentTime}
+                onChange={(e) => handleSeekMedia(parseFloat(e.target.value))}
+                className="stage-video-scrubber"
+                aria-label="Seek video timeline"
+              />
+              <span className="stage-video-time-text">{formatTime(mediaDuration)}</span>
+            </div>
+
             {/* Video preview & main playback controls (hidden when minimized to restore full plate view) */}
             <div style={{ display: isVideoMinimized ? 'none' : 'block' }}>
               {youtubeVideoId ? (
