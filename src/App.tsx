@@ -136,7 +136,7 @@ function App() {
   const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null)
   const [isYtLoading, setIsYtLoading] = useState<boolean>(false)
   const [ytError, setYtError] = useState<string | null>(null)
-  const [isVideoMinimized, setIsVideoMinimized] = useState<boolean>(false)
+  const [isVideoMinimized, setIsVideoMinimized] = useState<boolean>(true)
 
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
@@ -959,7 +959,7 @@ function App() {
     setDetectedMediaFreq(0)
     setYoutubeVideoId(null)
     setYtError(null)
-    setIsVideoMinimized(false)
+    setIsVideoMinimized(true)
   }
 
   // YouTube URL Audio extraction & playback handler
@@ -1006,6 +1006,7 @@ function App() {
       setYoutubeVideoId(data.videoId)
       setMediaFileName(data.title)
       setIsVideoFile(false)
+      setIsVideoMinimized(true)
 
       const audioUrl = data.audioUrl.startsWith('http') ? data.audioUrl : `${apiBase}${data.audioUrl}`
       const audioRes = await fetch(audioUrl)
