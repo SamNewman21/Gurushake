@@ -2713,7 +2713,7 @@ function App() {
 
         <div 
           ref={plateWrapperRef}
-          className="plate-wrapper"
+          className={`plate-wrapper ${isInteractingScale ? 'is-scaling' : ''}`}
           style={{ '--plate-scale': plateScale } as React.CSSProperties}
           onMouseEnter={() => {
             if (plateHoverTimeoutRef.current) {
@@ -2766,57 +2766,41 @@ function App() {
             </div>
           )}
 
-          {/* Built-in Board Size Adjuster in Bottom Right Corner */}
+          {/* Built-in Board Size Slider in Top Right Corner */}
           <div 
             className={`board-size-overlay ${isBoardHovered || isInteractingScale ? 'is-visible' : ''}`}
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <div className="board-size-overlay-header">
-              <div className="board-size-overlay-title">
-                <Scaling size={12} className="board-size-icon" />
-                <span>BOARD SIZE</span>
-              </div>
-              <span className="board-size-overlay-badge">{Math.round(plateScale * 100)}%</span>
-            </div>
-
-            <div className="board-size-slider-row">
-              <span className="board-size-slider-label">Scale</span>
-              <input 
-                type="range" 
-                min="0.5" 
-                max="1.5" 
-                step="0.05" 
-                value={plateScale} 
-                onMouseDown={() => setIsInteractingScale(true)}
-                onTouchStart={() => setIsInteractingScale(true)}
-                onChange={(e) => setPlateScale(parseFloat(e.target.value))}
-                className="board-size-range-input"
-                aria-label="Board Size Scale Slider"
-              />
-              <span className="board-size-val-text">{Math.round(plateScale * 100)}%</span>
-            </div>
-
-            <div className="board-size-presets">
-              {[
-                { label: '70%', val: 0.7 },
-                { label: 'Default', val: 1.0 },
-                { label: '125%', val: 1.25 },
-                { label: '150%', val: 1.5 },
-              ].map((preset) => (
-                <button
-                  key={preset.val}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic(ImpactStyle.Light)
-                    setPlateScale(preset.val)
-                  }}
-                  className={`board-size-preset-btn ${Math.abs(plateScale - preset.val) < 0.01 ? 'active' : ''}`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
+            <Scaling size={13} className="board-size-icon" />
+            <input 
+              type="range" 
+              min="0.5" 
+              max="1.25" 
+              step="0.01" 
+              value={plateScale} 
+              onMouseDown={() => setIsInteractingScale(true)}
+              onTouchStart={() => setIsInteractingScale(true)}
+              onChange={(e) => setPlateScale(parseFloat(e.target.value))}
+              onDoubleClick={() => {
+                triggerHaptic(ImpactStyle.Light)
+                setPlateScale(1.0)
+              }}
+              className="board-size-range-input"
+              aria-label="Board Size Slider"
+              title="Drag to resize board (double-click to reset)"
+            />
+            <button
+              type="button"
+              className="board-size-overlay-badge"
+              onClick={() => {
+                triggerHaptic(ImpactStyle.Light)
+                setPlateScale(1.0)
+              }}
+              title="Reset board size to 100%"
+            >
+              {Math.round(plateScale * 100)}%
+            </button>
           </div>
         </div>
 
