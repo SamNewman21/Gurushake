@@ -115,6 +115,11 @@ function youtubeProxyPlugin(): Plugin {
             fs.writeFileSync(metaFile, JSON.stringify({ title, duration, videoId }), 'utf8')
             existingAudio = findCachedAudioFile()
             console.log(`[YouTube Server] Audio ready: "${title}" (${duration}s) -> ${existingAudio}`)
+          } else {
+            try {
+              const now = new Date()
+              fs.utimesSync(metaFile, now, now)
+            } catch {}
           }
 
           res.statusCode = 200
@@ -135,6 +140,56 @@ function youtubeProxyPlugin(): Plugin {
           res.setHeader('Content-Type', 'application/json')
           res.setHeader('Access-Control-Allow-Origin', '*')
           res.end(JSON.stringify({ success: false, error: err.message || 'Failed to process YouTube audio' }))
+        }
+      })
+
+      // 1b. Endpoint: GET /api/yt-recent (returns up to last 5 cached YouTube tracks)
+      server.middlewares.use('/api/yt-recent', (_req, res) => {
+        try {
+          res.setHeader('Content-Type', 'application/json')
+          res.setHeader('Access-Control-Allow-Origin', '*')
+          if (!fs.existsSync(cacheDir)) {
+            res.statusCode = 200
+            res.end(JSON.stringify({ success: true, items: [] }))
+            return
+          }
+          const jsonFiles = fs
+            .readdirSync(cacheDir)
+            .filter((f) => f.endsWith('.json'))
+            .map((f) => {
+              const full = path.join(cacheDir, f)
+              const stat = fs.statSync(full)
+              return { full, mtimeMs: stat.mtimeMs }
+            })
+            .sort((a, b) => b.mtimeMs - a.mtimeMs)
+            .slice(0, 5)
+
+          const items = jsonFiles
+            .map((entry) => {
+              try {
+                const data = JSON.parse(fs.readFileSync(entry.full, 'utf8'))
+                if (!data.videoId) return null
+                return {
+                  id: `yt-${data.videoId}`,
+                  title: data.title || 'YouTube Track',
+                  source: 'youtube' as const,
+                  videoId: data.videoId,
+                  youtubeUrl: `https://www.youtube.com/watch?v=${data.videoId}`,
+                  duration: data.duration || 0,
+                  isVideo: false,
+                  playedAt: Math.round(entry.mtimeMs)
+                }
+              } catch {
+                return null
+              }
+            })
+            .filter(Boolean)
+
+          res.statusCode = 200
+          res.end(JSON.stringify({ success: true, items }))
+        } catch {
+          res.statusCode = 200
+          res.end(JSON.stringify({ success: true, items: [] }))
         }
       })
 

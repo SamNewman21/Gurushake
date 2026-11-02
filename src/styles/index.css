@@ -548,8 +548,13 @@ body {
 }
 
 .pattern-bar-btn.play-btn {
+  width: auto;
+  height: auto;
+  flex: 0 0 auto;
+  padding: 0.52rem 1.15rem;
+  border-radius: 9999px;
   background: rgba(34, 197, 94, 0.15);
-  border-color: rgba(34, 197, 94, 0.45);
+  border: 1px solid rgba(34, 197, 94, 0.45);
   color: #4ade80;
 }
 
@@ -564,6 +569,14 @@ body {
   border-color: rgba(249, 115, 22, 0.55);
   color: #fb923c;
   box-shadow: 0 0 18px rgba(249, 115, 22, 0.25);
+}
+
+.pattern-bar-btn.reset-btn {
+  width: auto;
+  height: auto;
+  flex: 0 0 auto;
+  padding: 0.52rem 1.15rem;
+  border-radius: 9999px;
 }
 
 .pattern-bar-btn.reset-btn:hover {
@@ -2629,15 +2642,13 @@ input[type="range"]:hover::-webkit-slider-thumb {
 }
 
 .card-reorder-actions {
-  display: inline-flex;
+  display: none;
   align-items: center;
   gap: 0.15rem;
-  opacity: 0;
-  transition: opacity 0.2s ease;
 }
 
 .collapsible-card-header:hover .card-reorder-actions {
-  opacity: 1;
+  display: inline-flex;
 }
 
 .card-reorder-btn {
@@ -3587,4 +3598,334 @@ input[type="range"]:hover::-webkit-slider-thumb {
   box-shadow: 0 2px 10px rgba(234, 179, 8, 0.3);
   flex-shrink: 0;
 }
+
+/* ==========================================================================
+   Icon-Only Mic Input Button in Resonant Frequency Panel
+   ========================================================================== */
+.freq-mic-icon-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.freq-mic-icon-btn:hover {
+  background: rgba(0, 243, 255, 0.12);
+  border-color: rgba(0, 243, 255, 0.45);
+  color: #00f3ff;
+  transform: scale(1.05);
+  box-shadow: 0 0 14px rgba(0, 243, 255, 0.2);
+}
+
+.freq-mic-icon-btn.active {
+  background: rgba(0, 243, 255, 0.18);
+  border-color: #00f3ff;
+  color: #00f3ff;
+  box-shadow: 0 0 18px rgba(0, 243, 255, 0.35);
+}
+
+.freq-mic-live-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e;
+}
+
+/* ==========================================================================
+   Compact Audio & Video Dropzone
+   ========================================================================== */
+.file-dropzone.compact-dropzone {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  min-height: 0;
+  text-align: left;
+}
+
+.dropzone-text-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.file-dropzone.compact-dropzone .dropzone-text {
+  font-size: 0.76rem;
+  margin: 0;
+}
+
+.file-dropzone.compact-dropzone .dropzone-sub {
+  font-size: 0.64rem;
+  margin: 0;
+}
+
+.media-upload-another-btn {
+  margin-top: 0.5rem;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.65rem;
+  border-radius: 8px;
+  background: rgba(168, 85, 247, 0.1);
+  border: 1px dashed rgba(168, 85, 247, 0.35);
+  color: #d8b4fe;
+  font-size: 0.68rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.media-upload-another-btn:hover {
+  background: rgba(168, 85, 247, 0.2);
+  border-color: rgba(168, 85, 247, 0.6);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   Recent Songs History (Last 5 Songs + 1-Click Replay)
+   ========================================================================== */
+.song-history-section {
+  margin-top: 0.35rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.song-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.song-history-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+
+.song-history-count {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+}
+
+.song-history-empty {
+  font-size: 0.68rem;
+  color: var(--text-dim);
+  line-height: 1.4;
+  padding: 0.5rem 0.6rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.song-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.song-history-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.42rem 0.5rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  min-width: 0;
+}
+
+.song-history-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(0, 243, 255, 0.35);
+  transform: translateY(-1px);
+}
+
+.song-history-item.is-playing {
+  background: rgba(0, 243, 255, 0.09);
+  border-color: rgba(0, 243, 255, 0.5);
+  box-shadow: 0 0 14px rgba(0, 243, 255, 0.14);
+}
+
+.song-history-thumb {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.song-history-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.song-history-file-icon {
+  color: #c084fc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.song-history-index {
+  position: absolute;
+  bottom: 1px;
+  right: 2px;
+  font-size: 0.52rem;
+  font-weight: 800;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.75);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.song-history-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.song-history-name {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.song-history-sub {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.6rem;
+}
+
+.song-history-source-tag {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.05rem 0.32rem;
+  border-radius: 4px;
+  font-size: 0.55rem;
+}
+
+.song-history-source-tag.yt {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.song-history-source-tag.file {
+  background: rgba(168, 85, 247, 0.16);
+  color: #c084fc;
+  border: 1px solid rgba(168, 85, 247, 0.3);
+}
+
+.song-history-live-pill {
+  color: #00f3ff;
+  font-weight: 700;
+  font-size: 0.56rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.song-history-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.song-history-replay-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 243, 255, 0.12);
+  border: 1px solid rgba(0, 243, 255, 0.3);
+  color: #00f3ff;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+
+.song-history-item:hover .song-history-replay-btn {
+  background: #00f3ff;
+  color: #050508;
+  box-shadow: 0 0 10px rgba(0, 243, 255, 0.4);
+}
+
+.song-history-remove-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0.45;
+  transition: all 0.15s ease;
+  padding: 0;
+}
+
+.song-history-item:hover .song-history-remove-btn {
+  opacity: 0.85;
+}
+
+.song-history-remove-btn:hover {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #f87171;
+  opacity: 1 !important;
+}
+
 

@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -7,6 +7,16 @@ import { WelcomePage } from './components/WelcomePage'
 import { ProModal } from './components/ProModal'
 import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
 import { detectDevicePerformance, type DevicePerformanceProfile } from './lib/devicePerformance'
+import {
+  type SongHistoryItem,
+  MAX_SONG_HISTORY,
+  loadSongHistory,
+  saveSongHistory,
+  recordYoutubeSong,
+  recordLocalFileSong,
+  getLocalFileFromHistory,
+  removeSongHistoryItem
+} from './lib/SongHistory'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { Capacitor } from '@capacitor/core'
 import { SplashScreen } from '@capacitor/splash-screen'
@@ -366,7 +376,7 @@ function App() {
       const next = { ...prev }
       const keys = panel === 'left' 
         ? ['card-freq', 'card-yt', 'card-media']
-        : ['card-color', 'card-density', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
+        : ['card-color', 'card-density', 'card-pulse', 'card-presets', 'card-volume']
       keys.forEach((k) => {
         next[k] = collapse
       })
@@ -376,6 +386,39 @@ function App() {
       return next
     })
   }
+
+  // Recent Songs History (Last 5 songs put through the site)
+  const [songHistory, setSongHistory] = useState<SongHistoryItem[]>(() => loadSongHistory())
+
+  // Seed/merge recent cached YouTube tracks from server on initial load
+  useEffect(() => {
+    const syncRecentFromServer = async () => {
+      try {
+        const isNative = window.location.protocol === 'capacitor:' || window.location.protocol === 'file:'
+        const apiBase = isNative ? 'http://localhost:5173' : ''
+        const res = await fetch(`${apiBase}/api/yt-recent`)
+        if (!res.ok) return
+        const data = await res.json()
+        if (data?.success && Array.isArray(data.items) && data.items.length > 0) {
+          setSongHistory((prev) => {
+            const seenIds = new Set(prev.map((i) => i.id))
+            const seenVideos = new Set(prev.map((i) => i.videoId).filter(Boolean))
+            const merged = [...prev]
+            for (const item of data.items as SongHistoryItem[]) {
+              if (!seenIds.has(item.id) && (!item.videoId || !seenVideos.has(item.videoId))) {
+                merged.push(item)
+                seenIds.add(item.id)
+                if (item.videoId) seenVideos.add(item.videoId)
+              }
+            }
+            merged.sort((a, b) => (b.playedAt || 0) - (a.playedAt || 0))
+            return saveSongHistory(merged.slice(0, MAX_SONG_HISTORY))
+          })
+        }
+      } catch {}
+    }
+    void syncRecentFromServer()
+  }, [])
 
   // Panel placement / Swapped sides state with localStorage persistence
   const [isPanelsSwapped, setIsPanelsSwapped] = useState<boolean>(() => {
@@ -398,11 +441,11 @@ function App() {
 
   // Card Order state with localStorage persistence
   const DEFAULT_LEFT_CARDS = ['card-freq', 'card-yt', 'card-media']
-  const DEFAULT_RIGHT_CARDS = ['card-color', 'card-density', 'card-pulse', 'card-presets', 'card-motion', 'card-volume']
+  const DEFAULT_RIGHT_CARDS = ['card-color', 'card-density', 'card-pulse', 'card-presets', 'card-volume']
 
   const [leftCardOrder, setLeftCardOrder] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('gurushake_left_card_order')
+      const saved = localStorage.getItem('gurushake_left_card_order_v2')
       if (saved) {
         const parsed = JSON.parse(saved)
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -417,7 +460,7 @@ function App() {
 
   const [rightCardOrder, setRightCardOrder] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('gurushake_right_card_order')
+      const saved = localStorage.getItem('gurushake_right_card_order_v2')
       if (saved) {
         const parsed = JSON.parse(saved)
         if (Array.isArray(parsed) && parsed.length > 0) {
@@ -467,10 +510,10 @@ function App() {
 
     if (panel === 'left') {
       setLeftCardOrder(order)
-      try { localStorage.setItem('gurushake_left_card_order', JSON.stringify(order)) } catch {}
+      try { localStorage.setItem('gurushake_left_card_order_v2', JSON.stringify(order)) } catch {}
     } else {
       setRightCardOrder(order)
-      try { localStorage.setItem('gurushake_right_card_order', JSON.stringify(order)) } catch {}
+      try { localStorage.setItem('gurushake_right_card_order_v2', JSON.stringify(order)) } catch {}
     }
     setDraggedCard(null)
   }
@@ -487,20 +530,20 @@ function App() {
 
     if (panel === 'left') {
       setLeftCardOrder(order)
-      try { localStorage.setItem('gurushake_left_card_order', JSON.stringify(order)) } catch {}
+      try { localStorage.setItem('gurushake_left_card_order_v2', JSON.stringify(order)) } catch {}
     } else {
       setRightCardOrder(order)
-      try { localStorage.setItem('gurushake_right_card_order', JSON.stringify(order)) } catch {}
+      try { localStorage.setItem('gurushake_right_card_order_v2', JSON.stringify(order)) } catch {}
     }
   }
 
   const resetCardOrder = (panel: 'left' | 'right') => {
     if (panel === 'left') {
       setLeftCardOrder(DEFAULT_LEFT_CARDS)
-      try { localStorage.setItem('gurushake_left_card_order', JSON.stringify(DEFAULT_LEFT_CARDS)) } catch {}
+      try { localStorage.setItem('gurushake_left_card_order_v2', JSON.stringify(DEFAULT_LEFT_CARDS)) } catch {}
     } else {
       setRightCardOrder(DEFAULT_RIGHT_CARDS)
-      try { localStorage.setItem('gurushake_right_card_order', JSON.stringify(DEFAULT_RIGHT_CARDS)) } catch {}
+      try { localStorage.setItem('gurushake_right_card_order_v2', JSON.stringify(DEFAULT_RIGHT_CARDS)) } catch {}
     }
   }
 
@@ -805,6 +848,9 @@ function App() {
       setIsMicEnabled(false)
     }
 
+    let recordedDuration = false
+    const fileHistoryId = `file-${file.name}-${file.size}`
+
     const res = audioEngine.loadMediaFile(
       file,
       (pitchHz) => {
@@ -816,6 +862,14 @@ function App() {
       (time, dur) => {
         setMediaCurrentTime(time)
         setMediaDuration(dur)
+        if (dur > 0 && !recordedDuration) {
+          recordedDuration = true
+          setSongHistory((prev) =>
+            saveSongHistory(
+              prev.map((item) => (item.id === fileHistoryId ? { ...item, duration: Math.round(dur) } : item))
+            )
+          )
+        }
       },
       () => {
         setIsMediaPlaying(false)
@@ -829,12 +883,17 @@ function App() {
         setIsAudioEnabled(false)
         audioEngine.stop()
       }
+      setYoutubeVideoId(null)
       setMediaFileName(file.name)
       setIsVideoFile(isVideo)
       setVideoSrc(res.objectUrl)
       setIsMediaActive(true)
       audioEngine.playMedia()
       setIsMediaPlaying(true)
+
+      void recordLocalFileSong(songHistory, file, 0, isVideo).then((updated) => {
+        setSongHistory(updated)
+      })
     } else {
       alert('Failed to load selected audio/video file.')
     }
@@ -985,6 +1044,7 @@ function App() {
         audioEngine.playMedia()
         setIsMediaPlaying(true)
         setYoutubeUrl('')
+        setSongHistory((prev) => recordYoutubeSong(prev, data.videoId, data.title, data.duration))
       } else {
         throw new Error('Could not initialize audio player')
       }
@@ -999,6 +1059,48 @@ function App() {
     } finally {
       setIsYtLoading(false)
     }
+  }
+
+  // Replay a song from the last 5 songs history
+  const handleReplayHistoryItem = async (item: SongHistoryItem) => {
+    triggerHaptic(ImpactStyle.Medium)
+    const isCurrentTrack =
+      isMediaActive &&
+      ((item.source === 'youtube' && youtubeVideoId === item.videoId) ||
+        (item.source === 'file' && mediaFileName === (item.fileName || item.title)))
+
+    if (isCurrentTrack) {
+      if (mediaDuration > 0 && mediaCurrentTime >= mediaDuration - 0.5) {
+        handleSeekMedia(0)
+        if (!isMediaPlaying) toggleMediaPlay()
+      } else {
+        toggleMediaPlay()
+      }
+      return
+    }
+
+    if (item.source === 'youtube' && (item.youtubeUrl || item.videoId)) {
+      await handleLoadYoutubeUrl(item.youtubeUrl || item.videoId)
+      return
+    }
+
+    if (item.source === 'file') {
+      const cachedFile = await getLocalFileFromHistory(item)
+      if (cachedFile) {
+        processUploadedFile(cachedFile)
+      } else {
+        alert(`File "${item.title}" is no longer cached in browser storage. Please re-upload the file.`)
+        const updated = await removeSongHistoryItem(songHistory, item.id)
+        setSongHistory(updated)
+      }
+    }
+  }
+
+  const handleRemoveHistoryItem = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation()
+    triggerHaptic(ImpactStyle.Light)
+    const updated = await removeSongHistoryItem(songHistory, id)
+    setSongHistory(updated)
   }
 
   // Save current pattern
@@ -1092,38 +1194,14 @@ function App() {
               </div>
               <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-freq', index, total)}
-
-                {/* Mic input icon button inside resonant frequency panel header */}
-                <button
-                  type="button"
-                  className={`card-header-mic-btn ${isMicEnabled ? 'active' : ''}`}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    triggerHaptic(ImpactStyle.Medium)
-                    handleToggleMic()
-                  }}
-                  title={isMicEnabled ? (detectedMicFreq > 0 ? `Microphone Listening (${detectedMicFreq} Hz) - Click to Stop` : 'Microphone Listening - Click to Stop') : 'Turn On Live Microphone Input'}
-                >
-                  {isMicEnabled ? <Mic size={13} className="animate-pulse" /> : <MicOff size={13} />}
-                  {isMicEnabled && (
-                    <span className="card-header-mic-badge">
-                      {detectedMicFreq > 0 ? `${detectedMicFreq}Hz` : 'LIVE'}
-                    </span>
-                  )}
-                </button>
-
-                {collapsedCards['card-freq'] ? (
-                  <span className="card-collapsed-summary">{resonantFrequency} Hz</span>
-                ) : (
-                  <span className="control-label" style={{ fontSize: '0.6rem', color: '#00f3ff' }}>Editable</span>
-                )}
+                <span className="card-collapsed-summary">{resonantFrequency} Hz</span>
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-freq'] ? 'collapsed' : ''}`} />
               </div>
             </div>
             
             {!collapsedCards['card-freq'] && (
               <div className="card-body">
-                {/* Main Frequency Stat & Direct Edit */}
+                {/* Main Frequency Stat & Mic Input Icon */}
                 <div className="stat-freq-row">
                   <div className="stat-value-group">
                     <input
@@ -1140,27 +1218,28 @@ function App() {
                     <span className="stat-unit">Hz</span>
                   </div>
 
-                  {/* Mic input pill toggle */}
+                  {/* Single clean Mic Icon button representing Live Microphone Input */}
                   <button
                     type="button"
-                    className={`freq-mic-pill-btn ${isMicEnabled ? 'active' : ''}`}
+                    className={`freq-mic-icon-btn ${isMicEnabled ? 'active' : ''}`}
                     onClick={() => {
                       triggerHaptic(ImpactStyle.Medium)
                       handleToggleMic()
                     }}
-                    title={isMicEnabled ? 'Microphone Active - Click to Stop' : 'Turn On Live Microphone Input'}
+                    title={isMicEnabled ? (detectedMicFreq > 0 ? `Live Microphone Listening (${detectedMicFreq} Hz) - Click to Stop` : 'Live Microphone Listening - Click to Stop') : 'Turn On Live Microphone Input'}
+                    aria-label="Toggle Live Microphone Input"
                   >
-                    {isMicEnabled ? <Mic size={14} className="animate-pulse" /> : <MicOff size={14} />}
-                    <span>{isMicEnabled ? (detectedMicFreq > 0 ? `${detectedMicFreq} Hz` : 'LIVE MIC') : 'MIC INPUT'}</span>
+                    {isMicEnabled ? <Mic size={16} className="animate-pulse" /> : <MicOff size={16} />}
                   </button>
                 </div>
 
-                {/* If mic is on and detected pitch, show live pitch indicator */}
-                {isMicEnabled && detectedMicFreq > 0 && (
+                {/* If mic is on, show live pitch indicator */}
+                {isMicEnabled && (
                   <div className="mic-live-pitch-strip">
-                    <span className="mic-live-pitch-label">Live Mic Detected:</span>
-                    <span className="mic-live-pitch-note">{getNoteName(detectedMicFreq)}</span>
-                    <span className="mic-live-pitch-hz">({detectedMicFreq} Hz)</span>
+                    <span className="mic-live-pitch-label">Live Mic:</span>
+                    <span className="mic-live-pitch-note">
+                      {detectedMicFreq > 0 ? `${getNoteName(detectedMicFreq)} (${detectedMicFreq} Hz)` : 'Listening for audio...'}
+                    </span>
                   </div>
                 )}
 
@@ -1302,14 +1381,16 @@ function App() {
               <div className="card-body">
                 {!isMediaActive ? (
                   <div 
-                    className={`file-dropzone ${isDraggingFile ? 'drag-over' : ''}`}
+                    className={`file-dropzone compact-dropzone ${isDraggingFile ? 'drag-over' : ''}`}
                     onClick={() => fileInputRef.current?.click()}
                     onDragOver={handleDragOver}
                     onDrop={handleDrop}
                   >
-                    <Upload size={22} className="dropzone-icon" />
-                    <span className="dropzone-text">Click or drag & drop audio / video</span>
-                    <span className="dropzone-sub">MP3, WAV, FLAC, MP4, WEBM</span>
+                    <Upload size={18} className="dropzone-icon" />
+                    <div className="dropzone-text-col">
+                      <span className="dropzone-text">Upload or drop audio / video</span>
+                      <span className="dropzone-sub">MP3, WAV, FLAC, MP4, WEBM</span>
+                    </div>
                   </div>
                 ) : (
                   <div className="media-playback-box">
@@ -1346,16 +1427,26 @@ function App() {
                       <button 
                         onClick={toggleMediaPlay}
                         className={`media-ctrl-btn ${isMediaPlaying ? 'playing' : ''}`}
-                        title={isMediaPlaying ? 'Pause File' : 'Play File'}
+                        title={isMediaPlaying ? 'Pause Track' : 'Play Track'}
                       >
                         {isMediaPlaying ? <Pause size={15} /> : <Play size={15} />}
                         <span>{isMediaPlaying ? 'PAUSE' : 'PLAY'}</span>
                       </button>
 
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="media-upload-another-btn"
+                        title="Upload another audio or video file"
+                      >
+                        <Upload size={13} />
+                        <span>FILE</span>
+                      </button>
+
                       <button 
                         onClick={handleCloseMedia}
                         className="media-close-btn"
-                        title="Close File"
+                        title="Close Track"
                       >
                         <X size={15} />
                       </button>
@@ -1431,15 +1522,19 @@ function App() {
                 {renderCardReorderHandle('left', 'card-yt')}
                 <span className="card-title-text" style={{ color: '#ff0000' }}>
                   <Youtube size={14} />
-                  <span>YouTube URL Visualizer</span>
+                  <span>YouTube Visualizer</span>
                 </span>
               </div>
               <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-yt', index, total)}
-                {youtubeVideoId && (
+                {youtubeVideoId ? (
                   <span className="toggle-badge active" style={{ background: '#ff0000', borderColor: '#ff0000', color: '#ffffff', fontSize: '0.58rem' }}>
                     ACTIVE
                   </span>
+                ) : (
+                  songHistory.length > 0 && (
+                    <span className="card-collapsed-summary">{songHistory.length} Recent</span>
+                  )
                 )}
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-yt'] ? 'collapsed' : ''}`} />
               </div>
@@ -1497,6 +1592,99 @@ function App() {
                     <span>{ytError}</span>
                   </div>
                 )}
+
+                {/* Recent Songs History (Last 5 Songs put through the site) */}
+                <div className="song-history-section">
+                  <div className="song-history-header">
+                    <div className="song-history-title">
+                      <History size={12} className="song-history-icon" />
+                      <span>Recent Songs</span>
+                    </div>
+                    <span className="song-history-count">{songHistory.length}/{MAX_SONG_HISTORY}</span>
+                  </div>
+
+                  {songHistory.length === 0 ? (
+                    <div className="song-history-empty">
+                      Your last 5 songs will be saved here for instant replay.
+                    </div>
+                  ) : (
+                    <div className="song-history-list">
+                      {songHistory.map((item, idx) => {
+                        const isCurrentTrack =
+                          isMediaActive &&
+                          ((item.source === 'youtube' && youtubeVideoId === item.videoId) ||
+                            (item.source === 'file' && mediaFileName === (item.fileName || item.title)))
+
+                        return (
+                          <div
+                            key={item.id}
+                            className={`song-history-item ${isCurrentTrack ? 'is-playing' : ''}`}
+                            onClick={() => handleReplayHistoryItem(item)}
+                            title={`Click to ${isCurrentTrack ? (isMediaPlaying ? 'pause' : 'resume') : 'replay'}: ${item.title}`}
+                          >
+                            <div className="song-history-thumb">
+                              {item.source === 'youtube' && item.videoId ? (
+                                <img
+                                  src={`https://i.ytimg.com/vi/${item.videoId}/default.jpg`}
+                                  alt={item.title}
+                                  className="song-history-thumb-img"
+                                />
+                              ) : (
+                                <div className="song-history-file-icon">
+                                  {item.isVideo ? <Video size={13} /> : <Music size={13} />}
+                                </div>
+                              )}
+                              <span className="song-history-index">{idx + 1}</span>
+                            </div>
+
+                            <div className="song-history-meta">
+                              <span className="song-history-name">{item.title}</span>
+                              <div className="song-history-sub">
+                                <span className={`song-history-source-tag ${item.source}`}>
+                                  {item.source === 'youtube' ? 'YT' : item.isVideo ? 'VID' : 'AUDIO'}
+                                </span>
+                                {item.duration > 0 && (
+                                  <span>{formatTime(item.duration)}</span>
+                                )}
+                                {isCurrentTrack && (
+                                  <span className="song-history-live-pill">
+                                    {isMediaPlaying ? '● PLAYING' : 'PAUSED'}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="song-history-actions">
+                              <button
+                                type="button"
+                                className={`song-history-replay-btn ${isCurrentTrack && isMediaPlaying ? 'active' : ''}`}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleReplayHistoryItem(item)
+                                }}
+                                title={isCurrentTrack ? (isMediaPlaying ? 'Pause' : 'Resume') : 'Replay Song'}
+                              >
+                                {isCurrentTrack && isMediaPlaying ? (
+                                  <Pause size={11} />
+                                ) : (
+                                  <Play size={11} style={{ marginLeft: '1px' }} />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="song-history-remove-btn"
+                                onClick={(e) => handleRemoveHistoryItem(item.id, e)}
+                                title="Remove from history"
+                              >
+                                <X size={11} />
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </section>
@@ -2042,7 +2230,7 @@ function App() {
                 {renderCardReorderHandle('right', 'card-volume')}
                 <span className="card-title-text">
                   <Sliders size={14} style={{ color: '#00f3ff' }} />
-                  <span>Sound System & EQ</span>
+                  <span>Sound System</span>
                 </span>
                 {!isPro && (
                   <span 
@@ -2939,40 +3127,6 @@ function App() {
 
         <div className="panel-content custom-scrollbar">
           {rightCardOrder.map((cardId, index) => renderRightCard(cardId, index))}
-        </div>
-
-        {/* Footer Actions */}
-        <div className="panel-footer">
-          <div className="action-buttons-row">
-            <button 
-              onClick={() => setIsPlaying(!isPlaying)}
-              className="play-btn"
-              title={isPlaying ? "Pause Engine" : "Play Engine"}
-            >
-              {isPlaying ? <Pause size={20} /> : <Play size={20} />}
-            </button>
-            <button 
-              onClick={handleReset}
-              className="reset-btn"
-              title="Reset Particles"
-            >
-              <RefreshCw size={18} />
-            </button>
-            <button 
-              onClick={handleToggleRotation}
-              className={`reset-btn ${isRotating ? 'active' : ''}`}
-              title={isRotating ? "Rotation: ON (Click for Centered Static)" : (!isPro ? "Rotation: OFF (PRO Feature)" : "Rotation: OFF (Centered Static Vibration)")}
-              style={{
-                borderColor: isRotating ? '#00f3ff' : (!isPro ? 'rgba(234, 179, 8, 0.4)' : undefined),
-                color: isRotating ? '#00f3ff' : (!isPro ? '#facc15' : undefined),
-                background: isRotating ? 'rgba(0, 243, 255, 0.15)' : undefined,
-                position: 'relative'
-              }}
-            >
-              <RotateCw size={18} className={isRotating ? 'animate-spin-slow' : ''} />
-              {!isPro && <span className="stage-pro-dot">PRO</span>}
-            </button>
-          </div>
         </div>
       </aside>
 
