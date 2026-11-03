@@ -317,89 +317,80 @@ body {
   transition: none;
 }
 
-/* Built-in Board Size Slider (in top right corner of board) */
-.board-size-overlay {
+/* Built-in Top-Right Frame Corner Diagonal Resize Button */
+.board-corner-resize-btn {
   position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 196px;
-  max-width: calc(100% - 28px);
-  padding: 0.42rem 0.65rem;
-  border-radius: 999px;
-  background: rgba(10, 12, 18, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 
-    0 8px 24px rgba(0, 0, 0, 0.75),
-    0 0 18px rgba(0, 243, 255, 0.1);
-  z-index: 25;
+  top: 0;
+  right: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 0 23px 0 14px;
+  background: rgba(14, 18, 28, 0.85);
+  border: none;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: center;
+  cursor: nesw-resize;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  z-index: 28;
   opacity: 0;
   pointer-events: none;
-  transform: translateY(-6px) scale(0.97);
-  transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+  transition: opacity 0.2s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
-.board-size-overlay:hover {
-  border-color: rgba(0, 243, 255, 0.4);
-}
-
-.plate-wrapper:hover .board-size-overlay,
-.board-size-overlay:hover,
-.board-size-overlay:focus-within,
-.board-size-overlay.is-visible {
+.plate-wrapper:hover .board-corner-resize-btn,
+.board-corner-resize-btn:hover,
+.board-corner-resize-btn:focus-visible,
+.board-corner-resize-btn.is-visible,
+.board-corner-resize-btn.is-dragging {
   opacity: 1;
   pointer-events: auto;
-  transform: translateY(0) scale(1);
 }
 
-.board-size-icon {
+.board-corner-resize-btn:hover,
+.board-corner-resize-btn.is-dragging {
+  background: rgba(0, 243, 255, 0.18);
+  border-left-color: #00f3ff;
+  border-bottom-color: #00f3ff;
   color: #00f3ff;
-  flex-shrink: 0;
+  box-shadow: -2px 2px 14px rgba(0, 243, 255, 0.28);
 }
 
-.board-size-overlay-badge {
+.board-corner-resize-icon {
+  pointer-events: none;
+  transition: transform 0.15s ease;
+}
+
+.board-corner-resize-btn:hover .board-corner-resize-icon,
+.board-corner-resize-btn.is-dragging .board-corner-resize-icon {
+  transform: scale(1.12);
+}
+
+.board-corner-scale-readout {
+  position: absolute;
+  top: 8px;
+  right: 42px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(10, 12, 18, 0.9);
+  border: 1px solid rgba(0, 243, 255, 0.45);
+  color: #00f3ff;
   font-size: 0.66rem;
   font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(0, 243, 255, 0.12);
-  border: 1px solid rgba(0, 243, 255, 0.35);
-  color: #00f3ff;
-  letter-spacing: 0.03em;
-  cursor: pointer;
-  flex-shrink: 0;
-  min-width: 42px;
-  text-align: center;
   font-variant-numeric: tabular-nums;
-  transition: all 0.15s ease;
-}
-
-.board-size-overlay-badge:hover {
-  background: rgba(0, 243, 255, 0.24);
-  border-color: #00f3ff;
-  color: #ffffff;
-}
-
-.board-size-range-input {
-  flex: 1;
-  min-width: 0;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.18);
-  outline: none;
-  cursor: pointer;
-  accent-color: #00f3ff;
-  transition: background 0.2s ease;
-}
-
-.board-size-range-input:hover {
-  background: rgba(255, 255, 255, 0.3);
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  user-select: none;
+  z-index: 28;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
 }
 
 .size-presets-row {
@@ -3068,8 +3059,10 @@ input[type="range"]:hover::-webkit-slider-thumb {
   }
 
   .plate-wrapper {
-    width: min(88vw, calc(100dvh - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
-    height: min(88vw, calc(100dvh - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    --scale: var(--plate-scale, 1);
+    --mobile-base-fit: min(88vw, calc(100dvh - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    width: min(94vw, calc(var(--mobile-base-fit) * var(--scale)));
+    height: min(94vw, calc(var(--mobile-base-fit) * var(--scale)));
     aspect-ratio: 1 / 1;
     margin: 0 auto !important;
     border-radius: 24px;
@@ -3086,12 +3079,13 @@ input[type="range"]:hover::-webkit-slider-thumb {
     transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  .board-size-overlay {
-    top: 10px;
-    right: 10px;
-    bottom: auto;
-    width: min(176px, calc(100% - 20px));
-    padding: 0.38rem 0.55rem;
+  .plate-wrapper.is-scaling {
+    transition: none;
+  }
+
+  .board-corner-resize-btn {
+    opacity: 0.75;
+    pointer-events: auto;
   }
 
   /* When mobile drawer is open, smoothly dock plate into upper viewport so it remains 100% visible while adjusting sliders */

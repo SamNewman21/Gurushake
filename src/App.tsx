@@ -223,12 +223,62 @@ function App() {
     }
   }
 
-  // Board Size / Scale (0.5 to 1.5)
+  // Board Size / Scale (0.45 to 1.25)
   const [plateScale, setPlateScale] = useState<number>(1.0)
   const [isBoardHovered, setIsBoardHovered] = useState<boolean>(false)
   const [isInteractingScale, setIsInteractingScale] = useState<boolean>(false)
   const plateHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const plateWrapperRef = useRef<HTMLDivElement | null>(null)
+  const resizeDragStartRef = useRef<{
+    startX: number
+    startY: number
+    startSize: number
+    baseSize: number
+  } | null>(null)
+
+  const handleCornerResizePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!plateWrapperRef.current) return
+
+    const rect = plateWrapperRef.current.getBoundingClientRect()
+    const currentSize = rect.width
+    const baseSize = currentSize / (plateScale || 1)
+
+    resizeDragStartRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startSize: currentSize,
+      baseSize: baseSize > 0 ? baseSize : 500,
+    }
+
+    setIsInteractingScale(true)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  const handleCornerResizePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!resizeDragStartRef.current) return
+    e.preventDefault()
+    e.stopPropagation()
+
+    const { startX, startY, startSize, baseSize } = resizeDragStartRef.current
+    const dx = e.clientX - startX
+    const dy = e.clientY - startY
+    const deltaSize = dx - dy
+    const nextSize = startSize + deltaSize
+    const nextScale = Math.min(1.25, Math.max(0.45, nextSize / baseSize))
+    setPlateScale(Number(nextScale.toFixed(3)))
+  }
+
+  const handleCornerResizePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!resizeDragStartRef.current) return
+    e.stopPropagation()
+    resizeDragStartRef.current = null
+    setIsInteractingScale(false)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+  }
 
   // Keep slider active and visible while user is actively dragging the slider
   useEffect(() => {
@@ -2815,42 +2865,30 @@ function App() {
             </div>
           )}
 
-          {/* Built-in Board Size Slider in Top Right Corner */}
-          <div 
-            className={`board-size-overlay ${isBoardHovered || isInteractingScale ? 'is-visible' : ''}`}
-            onClick={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <Scaling size={13} className="board-size-icon" />
-            <input 
-              type="range" 
-              min="0.5" 
-              max="1.25" 
-              step="0.01" 
-              value={plateScale} 
-              onMouseDown={() => setIsInteractingScale(true)}
-              onTouchStart={() => setIsInteractingScale(true)}
-              onChange={(e) => setPlateScale(parseFloat(e.target.value))}
-              onDoubleClick={() => {
-                triggerHaptic(ImpactStyle.Light)
-                setPlateScale(1.0)
-              }}
-              className="board-size-range-input"
-              aria-label="Board Size Slider"
-              title="Drag to resize board (double-click to reset)"
-            />
-            <button
-              type="button"
-              className="board-size-overlay-badge"
-              onClick={() => {
-                triggerHaptic(ImpactStyle.Light)
-                setPlateScale(1.0)
-              }}
-              title="Reset board size to 100%"
-            >
+          {/* Built-in Top-Right Frame Corner Diagonal Resize Handle */}
+          {isInteractingScale && (
+            <div className="board-corner-scale-readout">
               {Math.round(plateScale * 100)}%
-            </button>
-          </div>
+            </div>
+          )}
+          <button
+            type="button"
+            className={`board-corner-resize-btn ${isBoardHovered || isInteractingScale ? 'is-visible' : ''} ${isInteractingScale ? 'is-dragging' : ''}`}
+            onPointerDown={handleCornerResizePointerDown}
+            onPointerMove={handleCornerResizePointerMove}
+            onPointerUp={handleCornerResizePointerUp}
+            onPointerCancel={handleCornerResizePointerUp}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => {
+              e.stopPropagation()
+              triggerHaptic(ImpactStyle.Light)
+              setPlateScale(1.0)
+            }}
+            aria-label="Drag diagonally to resize board"
+            title="Drag diagonally to resize board (double-click to reset)"
+          >
+            <Maximize2 size={14} className="board-corner-resize-icon" />
+          </button>
         </div>
 
         {/* PLAYBACK & RESET CONTROLS BELOW THE PATTERN */}
