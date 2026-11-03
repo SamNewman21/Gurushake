@@ -2017,22 +2017,6 @@ function App() {
                     </button>
                   ))}
                 </div>
-
-                {/* Device Hardware Limit Badge */}
-                <div className="density-device-banner">
-                  <div className="density-device-header">
-                    <Zap size={12} className="density-device-icon" />
-                    <span className="density-device-title">{devicePerf.tierBadge}</span>
-                    <span className="density-device-limit">Max {(devicePerf.maxParticles / 1000).toFixed(0)}k</span>
-                  </div>
-                  <p className="density-device-desc">
-                    {devicePerf.tier === 'low' 
-                      ? 'Density capped to 20k to guarantee fluid 60 FPS on older phone hardware.'
-                      : devicePerf.tier === 'standard'
-                      ? 'Tuned for smooth 60-120 FPS without thermal throttling.'
-                      : 'High-power desktop rendering profile.'}
-                  </p>
-                </div>
               </div>
             )}
           </section>
