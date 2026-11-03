@@ -137,6 +137,26 @@ function App() {
   const [isYtLoading, setIsYtLoading] = useState<boolean>(false)
   const [ytError, setYtError] = useState<string | null>(null)
   const [isVideoMinimized, setIsVideoMinimized] = useState<boolean>(true)
+  const [isRecentSongsCollapsed, setIsRecentSongsCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gurushake_recent_songs_collapsed') === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  const toggleRecentSongsCollapsed = () => {
+    triggerHaptic(ImpactStyle.Light)
+    setIsRecentSongsCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('gurushake_recent_songs_collapsed', String(next))
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
 
   // Plate Motion: default false (centered, vibrating only)
   const [isRotating, setIsRotating] = useState<boolean>(false)
@@ -1595,95 +1615,105 @@ function App() {
                 )}
 
                 {/* Recent Songs History (Last 5 Songs put through the site) */}
-                <div className="song-history-section">
-                  <div className="song-history-header">
+                <div className={`song-history-section ${isRecentSongsCollapsed ? 'is-collapsed' : ''}`}>
+                  <button
+                    type="button"
+                    className="song-history-header"
+                    onClick={toggleRecentSongsCollapsed}
+                    title={isRecentSongsCollapsed ? 'Expand Recent Songs' : 'Minimize Recent Songs'}
+                  >
                     <div className="song-history-title">
                       <History size={12} className="song-history-icon" />
                       <span>Recent Songs</span>
                     </div>
-                    <span className="song-history-count">{songHistory.length}/{MAX_SONG_HISTORY}</span>
-                  </div>
-
-                  {songHistory.length === 0 ? (
-                    <div className="song-history-empty">
-                      Your last 5 songs will be saved here for instant replay.
+                    <div className="song-history-header-right">
+                      <span className="song-history-count">{songHistory.length}/{MAX_SONG_HISTORY}</span>
+                      <ChevronDown size={13} className={`card-chevron ${isRecentSongsCollapsed ? 'collapsed' : ''}`} />
                     </div>
-                  ) : (
-                    <div className="song-history-list">
-                      {songHistory.map((item, idx) => {
-                        const isCurrentTrack =
-                          isMediaActive &&
-                          ((item.source === 'youtube' && youtubeVideoId === item.videoId) ||
-                            (item.source === 'file' && mediaFileName === (item.fileName || item.title)))
+                  </button>
 
-                        return (
-                          <div
-                            key={item.id}
-                            className={`song-history-item ${isCurrentTrack ? 'is-playing' : ''}`}
-                            onClick={() => handleReplayHistoryItem(item)}
-                            title={`Click to ${isCurrentTrack ? (isMediaPlaying ? 'pause' : 'resume') : 'replay'}: ${item.title}`}
-                          >
-                            <div className="song-history-thumb">
-                              {item.source === 'youtube' && item.videoId ? (
-                                <img
-                                  src={`https://i.ytimg.com/vi/${item.videoId}/default.jpg`}
-                                  alt={item.title}
-                                  className="song-history-thumb-img"
-                                />
-                              ) : (
-                                <div className="song-history-file-icon">
-                                  {item.isVideo ? <Video size={13} /> : <Music size={13} />}
-                                </div>
-                              )}
-                              <span className="song-history-index">{idx + 1}</span>
-                            </div>
+                  {!isRecentSongsCollapsed && (
+                    songHistory.length === 0 ? (
+                      <div className="song-history-empty">
+                        Your last 5 songs will be saved here for instant replay.
+                      </div>
+                    ) : (
+                      <div className="song-history-list">
+                        {songHistory.map((item, idx) => {
+                          const isCurrentTrack =
+                            isMediaActive &&
+                            ((item.source === 'youtube' && youtubeVideoId === item.videoId) ||
+                              (item.source === 'file' && mediaFileName === (item.fileName || item.title)))
 
-                            <div className="song-history-meta">
-                              <span className="song-history-name">{item.title}</span>
-                              <div className="song-history-sub">
-                                <span className={`song-history-source-tag ${item.source}`}>
-                                  {item.source === 'youtube' ? 'YT' : item.isVideo ? 'VID' : 'AUDIO'}
-                                </span>
-                                {item.duration > 0 && (
-                                  <span>{formatTime(item.duration)}</span>
+                          return (
+                            <div
+                              key={item.id}
+                              className={`song-history-item ${isCurrentTrack ? 'is-playing' : ''}`}
+                              onClick={() => handleReplayHistoryItem(item)}
+                              title={`Click to ${isCurrentTrack ? (isMediaPlaying ? 'pause' : 'resume') : 'replay'}: ${item.title}`}
+                            >
+                              <div className="song-history-thumb">
+                                {item.source === 'youtube' && item.videoId ? (
+                                  <img
+                                    src={`https://i.ytimg.com/vi/${item.videoId}/default.jpg`}
+                                    alt={item.title}
+                                    className="song-history-thumb-img"
+                                  />
+                                ) : (
+                                  <div className="song-history-file-icon">
+                                    {item.isVideo ? <Video size={13} /> : <Music size={13} />}
+                                  </div>
                                 )}
-                                {isCurrentTrack && (
-                                  <span className="song-history-live-pill">
-                                    {isMediaPlaying ? '● PLAYING' : 'PAUSED'}
+                                <span className="song-history-index">{idx + 1}</span>
+                              </div>
+
+                              <div className="song-history-meta">
+                                <span className="song-history-name">{item.title}</span>
+                                <div className="song-history-sub">
+                                  <span className={`song-history-source-tag ${item.source}`}>
+                                    {item.source === 'youtube' ? 'YT' : item.isVideo ? 'VID' : 'AUDIO'}
                                   </span>
-                                )}
+                                  {item.duration > 0 && (
+                                    <span>{formatTime(item.duration)}</span>
+                                  )}
+                                  {isCurrentTrack && (
+                                    <span className="song-history-live-pill">
+                                      {isMediaPlaying ? '● PLAYING' : 'PAUSED'}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="song-history-actions">
+                                <button
+                                  type="button"
+                                  className={`song-history-replay-btn ${isCurrentTrack && isMediaPlaying ? 'active' : ''}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleReplayHistoryItem(item)
+                                  }}
+                                  title={isCurrentTrack ? (isMediaPlaying ? 'Pause' : 'Resume') : 'Replay Song'}
+                                >
+                                  {isCurrentTrack && isMediaPlaying ? (
+                                    <Pause size={11} />
+                                  ) : (
+                                    <Play size={11} style={{ marginLeft: '1px' }} />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="song-history-remove-btn"
+                                  onClick={(e) => handleRemoveHistoryItem(item.id, e)}
+                                  title="Remove from history"
+                                >
+                                  <X size={11} />
+                                </button>
                               </div>
                             </div>
-
-                            <div className="song-history-actions">
-                              <button
-                                type="button"
-                                className={`song-history-replay-btn ${isCurrentTrack && isMediaPlaying ? 'active' : ''}`}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  handleReplayHistoryItem(item)
-                                }}
-                                title={isCurrentTrack ? (isMediaPlaying ? 'Pause' : 'Resume') : 'Replay Song'}
-                              >
-                                {isCurrentTrack && isMediaPlaying ? (
-                                  <Pause size={11} />
-                                ) : (
-                                  <Play size={11} style={{ marginLeft: '1px' }} />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                className="song-history-remove-btn"
-                                onClick={(e) => handleRemoveHistoryItem(item.id, e)}
-                                title="Remove from history"
-                              >
-                                <X size={11} />
-                              </button>
-                            </div>
-                          </div>
-                        )
-                      })}
-                    </div>
+                          )
+                        })}
+                      </div>
+                    )
                   )}
                 </div>
               </div>

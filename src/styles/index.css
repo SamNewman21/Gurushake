@@ -3689,7 +3689,7 @@ input[type="range"]:hover::-webkit-slider-thumb {
    ========================================================================== */
 .song-history-section {
   margin-top: 0.35rem;
-  padding-top: 0.65rem;
+  padding-top: 0.5rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
@@ -3700,6 +3700,33 @@ input[type="range"]:hover::-webkit-slider-thumb {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0.25rem 0.2rem;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.18s ease;
+}
+
+.song-history-header:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.song-history-header:hover .song-history-title {
+  color: #ffffff;
+}
+
+.song-history-header:hover .card-chevron {
+  color: #00f3ff;
+  opacity: 1;
+}
+
+.song-history-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 
 .song-history-title {
@@ -3711,6 +3738,7 @@ input[type="range"]:hover::-webkit-slider-thumb {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-secondary);
+  transition: color 0.18s ease;
 }
 
 .song-history-count {
