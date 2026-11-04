@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
@@ -223,8 +223,25 @@ function App() {
     }
   }
 
-  // Board Size / Scale (0.45 to 1.25)
+  // Board Size / Scale (0.45 to 1.25) & Shape ('square' | 'circle')
   const [plateScale, setPlateScale] = useState<number>(1.0)
+  const [plateShape, setPlateShape] = useState<'square' | 'circle'>(() => {
+    try {
+      return localStorage.getItem('gurushake_plate_shape') === 'circle' ? 'circle' : 'square'
+    } catch {
+      return 'square'
+    }
+  })
+
+  const handleSelectPlateShape = (nextShape: 'square' | 'circle') => {
+    triggerHaptic(ImpactStyle.Light)
+    setPlateShape(nextShape)
+    try {
+      localStorage.setItem('gurushake_plate_shape', nextShape)
+    } catch {
+      // ignore storage errors
+    }
+  }
   const [isBoardHovered, setIsBoardHovered] = useState<boolean>(false)
   const [isInteractingScale, setIsInteractingScale] = useState<boolean>(false)
   const plateHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1948,6 +1965,29 @@ function App() {
                   />
                   <span className="color-hex-code">{particleColor}</span>
                 </div>
+
+                {/* Board Shape Selector (Square / Circle) */}
+                <div className="board-shape-section">
+                  <span className="control-label">Board Shape</span>
+                  <div className="board-shape-toggle-row">
+                    <button
+                      type="button"
+                      className={`board-shape-pill-btn ${plateShape === 'square' ? 'active' : ''}`}
+                      onClick={() => handleSelectPlateShape('square')}
+                    >
+                      <Square size={13} />
+                      <span>Square</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`board-shape-pill-btn ${plateShape === 'circle' ? 'active' : ''}`}
+                      onClick={() => handleSelectPlateShape('circle')}
+                    >
+                      <Circle size={13} />
+                      <span>Circle</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </section>
@@ -2796,7 +2836,7 @@ function App() {
 
         <div 
           ref={plateWrapperRef}
-          className={`plate-wrapper ${isInteractingScale ? 'is-scaling' : ''}`}
+          className={`plate-wrapper ${plateShape === 'circle' ? 'shape-circle' : ''} ${isInteractingScale ? 'is-scaling' : ''}`}
           style={{ '--plate-scale': plateScale } as React.CSSProperties}
           onMouseEnter={() => {
             if (plateHoverTimeoutRef.current) {
@@ -2831,6 +2871,7 @@ function App() {
             isPlaying={isPlaying} 
             particleCount={particleCount}
             particleColor={particleColor}
+            plateShape={plateShape}
             isRotating={isRotating}
             isPulsing={isPulsing}
             pulseTempoBpm={pulseTempoBpm}
@@ -2899,6 +2940,16 @@ function App() {
           >
             <RefreshCw size={15} />
             <span>RESET</span>
+          </button>
+
+          <button
+            type="button"
+            className={`pattern-bar-btn shape-btn ${plateShape === 'circle' ? 'active' : ''}`}
+            onClick={() => handleSelectPlateShape(plateShape === 'square' ? 'circle' : 'square')}
+            title={plateShape === 'square' ? "Switch Board Shape to Circle" : "Switch Board Shape to Square"}
+          >
+            {plateShape === 'square' ? <Circle size={15} /> : <Square size={15} />}
+            <span>{plateShape === 'square' ? 'CIRCLE' : 'SQUARE'}</span>
           </button>
 
           <button 

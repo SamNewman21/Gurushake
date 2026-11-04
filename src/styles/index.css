@@ -310,7 +310,18 @@ body {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: width 0.18s cubic-bezier(0.16, 1, 0.3, 1), height 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: width 0.18s cubic-bezier(0.16, 1, 0.3, 1), height 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.plate-wrapper.shape-circle {
+  border-radius: 50%;
+  overflow: visible;
+}
+
+.plate-wrapper.shape-circle .plate-canvas-container,
+.plate-wrapper.shape-circle .center-stage-drag-overlay {
+  border-radius: 50%;
+  overflow: hidden;
 }
 
 .plate-wrapper.is-scaling {
@@ -344,6 +355,28 @@ body {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease, background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.plate-wrapper.shape-circle .board-corner-resize-btn {
+  top: 14.645%;
+  right: 14.645%;
+  transform: translate(50%, -50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.plate-wrapper.shape-circle .board-corner-resize-btn:hover,
+.plate-wrapper.shape-circle .board-corner-resize-btn.is-dragging {
+  border-color: #00f3ff;
+  box-shadow: 0 0 14px rgba(0, 243, 255, 0.35);
+}
+
+.plate-wrapper.shape-circle .board-corner-scale-readout {
+  top: 14.645%;
+  right: calc(14.645% + 26px);
+  transform: translateY(-50%);
 }
 
 .plate-wrapper:hover .board-corner-resize-btn,
@@ -524,6 +557,58 @@ body {
 .pattern-bar-btn.reset-btn:hover {
   background: rgba(255, 255, 255, 0.14);
   border-color: rgba(255, 255, 255, 0.35);
+}
+
+.pattern-bar-btn.shape-btn.active {
+  background: rgba(0, 243, 255, 0.14);
+  border-color: rgba(0, 243, 255, 0.45);
+  color: #00f3ff;
+  box-shadow: 0 0 16px rgba(0, 243, 255, 0.2);
+}
+
+/* Board Shape Selector in Visuals / Particle Color Card */
+.board-shape-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.2rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.board-shape-toggle-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.45rem;
+}
+
+.board-shape-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.board-shape-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.board-shape-pill-btn.active {
+  background: rgba(0, 243, 255, 0.14);
+  border-color: #00f3ff;
+  color: #00f3ff;
+  box-shadow: 0 0 14px rgba(0, 243, 255, 0.18);
 }
 
 .pattern-bar-btn.rotate-btn.active {
@@ -3077,6 +3162,12 @@ input[type="range"]:hover::-webkit-slider-thumb {
     justify-content: center;
     flex-shrink: 0;
     transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .plate-wrapper.shape-circle,
+  .center-stage.drawer-open .plate-wrapper.shape-circle {
+    border-radius: 50%;
+    overflow: visible;
   }
 
   .plate-wrapper.is-scaling {

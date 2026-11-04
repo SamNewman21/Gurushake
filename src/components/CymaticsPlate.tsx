@@ -9,6 +9,7 @@ interface Props {
   isPlaying: boolean
   particleCount: number
   particleColor: string
+  plateShape?: 'square' | 'circle'
   isRotating?: boolean
   isPulsing?: boolean
   pulseTempoBpm?: number
@@ -23,6 +24,7 @@ export const CymaticsPlate = ({
   isPlaying,
   particleCount,
   particleColor,
+  plateShape = 'square',
   isRotating = false,
   isPulsing = false,
   pulseTempoBpm = 60,
@@ -35,6 +37,7 @@ export const CymaticsPlate = ({
   const materialRef = useRef<THREE.PointsMaterial | null>(null)
   const particlesRef = useRef<THREE.Points | null>(null)
   const geometryRef = useRef<THREE.BufferGeometry | null>(null)
+  const plateShapeRef = useRef<'square' | 'circle'>(plateShape)
   const isRotatingRef = useRef(isRotating)
   const isPulsingRef = useRef(isPulsing)
   const pulseTempoBpmRef = useRef(pulseTempoBpm)
@@ -55,6 +58,13 @@ export const CymaticsPlate = ({
   useEffect(() => {
     freqRef.current = frequency
   }, [frequency])
+
+  useEffect(() => {
+    if (plateShapeRef.current !== plateShape) {
+      plateShapeRef.current = plateShape
+      transitionBoost.current = 0.7
+    }
+  }, [plateShape])
 
   useEffect(() => {
     isRotatingRef.current = isRotating
@@ -78,9 +88,17 @@ export const CymaticsPlate = ({
   useEffect(() => {
     if (manualPulseTrigger && manualPulseTrigger > 0 && geometryRef.current) {
       const positions = geometryRef.current.attributes.position.array as Float32Array
+      const isCircle = plateShapeRef.current === 'circle'
       for (let i = 0; i < particleCount; i++) {
-        positions[i * 3] = (Math.random() - 0.5) * 2
-        positions[i * 3 + 1] = (Math.random() - 0.5) * 2
+        if (isCircle) {
+          const angle = Math.random() * Math.PI * 2
+          const rad = Math.sqrt(Math.random()) * 0.92
+          positions[i * 3] = Math.cos(angle) * rad
+          positions[i * 3 + 1] = Math.sin(angle) * rad
+        } else {
+          positions[i * 3] = (Math.random() - 0.5) * 2
+          positions[i * 3 + 1] = (Math.random() - 0.5) * 2
+        }
         positions[i * 3 + 2] = 0.01
       }
       geometryRef.current.attributes.position.needsUpdate = true
@@ -217,15 +235,25 @@ function createSoftParticleTexture(): THREE.Texture {
         const damping = 0.82
         const accelScale = (0.0026 + boost * 0.007) * physicsScale
 
+        const isCircle = plateShapeRef.current === 'circle'
+
         // Gentle acoustic recirculation (prevents static accumulation)
         const recircCount = Math.max(8, Math.floor(particleCount * 0.001))
         for (let r = 0; r < recircCount; r++) {
           const pIdx = Math.floor(Math.random() * particleCount)
           const px = positions[pIdx * 3]
           const py = positions[pIdx * 3 + 1]
-          if (Math.abs(px) > 0.88 || Math.abs(py) > 0.88) {
-            positions[pIdx * 3] = (Math.random() - 0.5) * 1.6
-            positions[pIdx * 3 + 1] = (Math.random() - 0.5) * 1.6
+          const outOfBounds = isCircle ? (px * px + py * py > 0.85 * 0.85) : (Math.abs(px) > 0.88 || Math.abs(py) > 0.88)
+          if (outOfBounds) {
+            if (isCircle) {
+              const angle = Math.random() * Math.PI * 2
+              const rad = Math.sqrt(Math.random()) * 0.82
+              positions[pIdx * 3] = Math.cos(angle) * rad
+              positions[pIdx * 3 + 1] = Math.sin(angle) * rad
+            } else {
+              positions[pIdx * 3] = (Math.random() - 0.5) * 1.6
+              positions[pIdx * 3 + 1] = (Math.random() - 0.5) * 1.6
+            }
             velArray[pIdx * 2] = 0
             velArray[pIdx * 2 + 1] = 0
           }
@@ -242,13 +270,23 @@ function createSoftParticleTexture(): THREE.Texture {
           let ay = -accelScale * dy
 
           // Smooth boundary restoring force (gently guides particles back without hard perimeter lines)
-          const ax_abs = Math.abs(x)
-          const ay_abs = Math.abs(y)
-          if (ax_abs > 0.86) {
-            ax -= Math.sign(x) * (ax_abs - 0.86) * 0.035
-          }
-          if (ay_abs > 0.86) {
-            ay -= Math.sign(y) * (ay_abs - 0.86) * 0.035
+          if (isCircle) {
+            const rSq = x * x + y * y
+            if (rSq > 0.86 * 0.86) {
+              const r = Math.sqrt(rSq)
+              const push = (r - 0.86) * 0.045
+              ax -= (x / r) * push
+              ay -= (y / r) * push
+            }
+          } else {
+            const ax_abs = Math.abs(x)
+            const ay_abs = Math.abs(y)
+            if (ax_abs > 0.86) {
+              ax -= Math.sign(x) * (ax_abs - 0.86) * 0.035
+            }
+            if (ay_abs > 0.86) {
+              ay -= Math.sign(y) * (ay_abs - 0.86) * 0.035
+            }
           }
 
           // Velocity update with viscous friction
@@ -266,10 +304,21 @@ function createSoftParticleTexture(): THREE.Texture {
           y += vy
 
           // Clamp softly within bounds
-          if (x > 0.95) { x = 0.95; vx = 0; }
-          else if (x < -0.95) { x = -0.95; vx = 0; }
-          if (y > 0.95) { y = 0.95; vy = 0; }
-          else if (y < -0.95) { y = -0.95; vy = 0; }
+          if (isCircle) {
+            const rSq = x * x + y * y
+            if (rSq > 0.94 * 0.94) {
+              const r = Math.sqrt(rSq)
+              x = (x / r) * 0.94
+              y = (y / r) * 0.94
+              vx *= 0.2
+              vy *= 0.2
+            }
+          } else {
+            if (x > 0.95) { x = 0.95; vx = 0; }
+            else if (x < -0.95) { x = -0.95; vx = 0; }
+            if (y > 0.95) { y = 0.95; vy = 0; }
+            else if (y < -0.95) { y = -0.95; vy = 0; }
+          }
 
           velArray[i * 2] = vx
           velArray[i * 2 + 1] = vy
