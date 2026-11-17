@@ -1,13 +1,58 @@
 {
   "name": "gurushake",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "GuruShake — Interactive Cymatics & Frequency Resonance Studio",
+  "author": "GuruShake Studio",
   "type": "module",
+  "main": "electron/main.mjs",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "desktop": "npm run build && electron .",
+    "desktop:dev": "GURUSHAKE_DEV_URL=http://localhost:5173 electron .",
+    "dist:desktop": "npm run build && electron-builder --dir"
+  },
+  "build": {
+    "appId": "com.gurushake.steam",
+    "productName": "GuruShake",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "!node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.music",
+      "target": [
+        "dir",
+        "dmg"
+      ]
+    },
+    "win": {
+      "target": [
+        "dir"
+      ]
+    },
+    "linux": {
+      "category": "AudioVideo",
+      "target": [
+        "dir"
+      ]
+    }
   },
   "dependencies": {
     "@capacitor/cli": "^8.5.2",
@@ -29,6 +74,8 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.0",
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0",
     "eslint": "^9.39.4",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",

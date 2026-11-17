@@ -9,6 +9,8 @@ interface Props {
   isPlaying: boolean
   particleCount: number
   particleColor: string
+  isColorCycling?: boolean
+  colorCycleSpeed?: number
   plateShape?: 'square' | 'circle'
   isRotating?: boolean
   isPulsing?: boolean
@@ -24,6 +26,8 @@ export const CymaticsPlate = ({
   isPlaying,
   particleCount,
   particleColor,
+  isColorCycling = false,
+  colorCycleSpeed = 1,
   plateShape = 'square',
   isRotating = false,
   isPulsing = false,
@@ -38,12 +42,35 @@ export const CymaticsPlate = ({
   const particlesRef = useRef<THREE.Points | null>(null)
   const geometryRef = useRef<THREE.BufferGeometry | null>(null)
   const plateShapeRef = useRef<'square' | 'circle'>(plateShape)
+  const isPlayingRef = useRef(isPlaying)
   const isRotatingRef = useRef(isRotating)
   const isPulsingRef = useRef(isPulsing)
   const pulseTempoBpmRef = useRef(pulseTempoBpm)
+  const isColorCyclingRef = useRef(isColorCycling)
+  const colorCycleSpeedRef = useRef(colorCycleSpeed)
+  const hueRef = useRef(0)
   const lastPulseTimeRef = useRef(Date.now())
   const transitionBoost = useRef(0)
   const prevModesRef = useRef({ n, m })
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying
+  }, [isPlaying])
+
+  useEffect(() => {
+    isColorCyclingRef.current = isColorCycling
+    if (!isColorCycling && materialRef.current) {
+      materialRef.current.color.set(particleColor)
+    } else if (isColorCycling && materialRef.current) {
+      const hsl = { h: 0, s: 0, l: 0 }
+      materialRef.current.color.getHSL(hsl)
+      hueRef.current = hsl.h
+    }
+  }, [isColorCycling, particleColor])
+
+  useEffect(() => {
+    colorCycleSpeedRef.current = colorCycleSpeed
+  }, [colorCycleSpeed])
   
   // Keep refs in sync
   useEffect(() => {
@@ -115,9 +142,12 @@ export const CymaticsPlate = ({
   // Dynamic particle visibility and clear board on frequency 0
   useEffect(() => {
     if (materialRef.current) {
-      materialRef.current.opacity = (frequency === 0 || !isPlaying) ? 0 : 0.75
+      materialRef.current.opacity = frequency === 0 ? 0 : 0.78
     }
-  }, [frequency, isPlaying])
+    if (particlesRef.current) {
+      particlesRef.current.visible = frequency > 0
+    }
+  }, [frequency])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -207,7 +237,7 @@ function createSoftParticleTexture(): THREE.Texture {
 
     let frameId: number
     const animate = () => {
-      if (isPlaying) {
+      if (isPlayingRef.current) {
         const positions = geometry.attributes.position.array as Float32Array
         const engine = engineRef.current
         const freq = freqRef.current
@@ -333,6 +363,12 @@ function createSoftParticleTexture(): THREE.Texture {
         } else {
           particles.rotation.z = 0
         }
+
+        // Smooth continuous color rotation when Color Cycle is active
+        if (isColorCyclingRef.current) {
+          hueRef.current = (hueRef.current + 0.0012 * (colorCycleSpeedRef.current || 1)) % 1.0
+          pointsMaterial.color.setHSL(hueRef.current, 0.88, 0.52)
+        }
       }
 
       renderer.render(scene, camera)
@@ -368,6 +404,8 @@ function createSoftParticleTexture(): THREE.Texture {
     return () => {
       resizeObserver.disconnect()
       cancelAnimationFrame(frameId)
+      softParticleTexture.dispose()
+      pointsMaterial.dispose()
       renderer.dispose()
       geometry.dispose()
       geometryRef.current = null
@@ -375,7 +413,7 @@ function createSoftParticleTexture(): THREE.Texture {
         container.removeChild(renderer.domElement)
       }
     }
-  }, [particleCount, isPlaying])
+  }, [particleCount])
 
   return <div ref={containerRef} className="plate-canvas-container" />
 }

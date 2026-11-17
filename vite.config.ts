@@ -136,10 +136,14 @@ function youtubeProxyPlugin(): Plugin {
           )
         } catch (err: any) {
           console.error('[YouTube Server] Error processing request:', err)
+          const rawMsg = String(err?.stderr || err?.message || '')
+          const cleanError = rawMsg.includes('nodename nor servname')
+            ? 'Network unavailable — check internet connection or server network permissions.'
+            : (rawMsg.split('ERROR:')[1]?.trim() || 'Could not load YouTube audio for this video.')
           res.statusCode = 500
           res.setHeader('Content-Type', 'application/json')
           res.setHeader('Access-Control-Allow-Origin', '*')
-          res.end(JSON.stringify({ success: false, error: err.message || 'Failed to process YouTube audio' }))
+          res.end(JSON.stringify({ success: false, error: cleanError }))
         }
       })
 
@@ -253,7 +257,25 @@ function youtubeProxyPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), youtubeProxyPlugin()],
   server: {
-    allowedHosts: true
+    allowedHosts: true,
+    watch: {
+      ignored: ['**/release/**', '**/.cache/**']
+    }
+  },
+  build: {
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three')) {
+            return 'vendor-three'
+          }
+          if (id.includes('node_modules/react') || id.includes('node_modules/lucide-react')) {
+            return 'vendor-ui'
+          }
+        }
+      }
+    }
   }
 })
 

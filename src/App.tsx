@@ -1,10 +1,9 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ChevronUp, ArrowLeftRight, GripVertical, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle } from 'lucide-react'
 
 
 import { CymaticsPlate } from './components/CymaticsPlate'
 import { WelcomePage } from './components/WelcomePage'
-import { ProModal } from './components/ProModal'
 import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
 import { detectDevicePerformance, type DevicePerformanceProfile } from './lib/devicePerformance'
 import {
@@ -158,18 +157,17 @@ function App() {
     })
   }
 
-  // Plate Motion: default false (centered, vibrating only)
+  // Plate Motion & Color Rotation state
   const [isRotating, setIsRotating] = useState<boolean>(false)
+  const [isColorCycling, setIsColorCycling] = useState<boolean>(false)
+  const [colorCycleSpeed, setColorCycleSpeed] = useState<number>(1.0)
 
-  // Gurushake Pro State
-  const [isPro, setIsPro] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('gurushake_is_pro') === 'true'
-    } catch {
-      return false
-    }
-  })
-  const [showProModal, setShowProModal] = useState<boolean>(false)
+  // Desktop / Steam shell state
+  const isDesktopApp = Boolean(typeof window !== 'undefined' && window.gurushakeDesktop?.isDesktop)
+  const [isDesktopFullscreen, setIsDesktopFullscreen] = useState<boolean>(false)
+  const [isAlwaysOnTop, setIsAlwaysOnTop] = useState<boolean>(false)
+  const [isNamingPreset, setIsNamingPreset] = useState<boolean>(false)
+  const [presetNameInput, setPresetNameInput] = useState<string>('')
 
   // Mobile Bottom Sheet Navigation Tabs
   const MOBILE_DRAWER_TABS = ['tone', 'visuals', 'motion', 'media', 'presets'] as const
@@ -398,9 +396,51 @@ function App() {
     }
   }, [])
 
-  // Keyboard shortcuts: '[' to toggle Left Panel, ']' to toggle Right Panel, '\' for cinema mode
+  // Sync native desktop window state (Fullscreen / Always-on-Top)
+  useEffect(() => {
+    const bridge = window.gurushakeDesktop
+    if (!bridge) return
+    bridge.getWindowState().then((state) => {
+      setIsDesktopFullscreen(Boolean(state.isFullscreen))
+      setIsAlwaysOnTop(Boolean(state.isAlwaysOnTop))
+    }).catch(() => {})
+
+    const unsubscribe = bridge.onWindowStateChange((state) => {
+      setIsDesktopFullscreen(Boolean(state.isFullscreen))
+      setIsAlwaysOnTop(Boolean(state.isAlwaysOnTop))
+    })
+    return () => unsubscribe()
+  }, [])
+
+  const handleToggleDesktopFullscreen = useCallback(async () => {
+    if (window.gurushakeDesktop) {
+      const next = await window.gurushakeDesktop.toggleFullscreen()
+      setIsDesktopFullscreen(Boolean(next))
+    } else if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {})
+      setIsDesktopFullscreen(false)
+    } else {
+      await document.documentElement.requestFullscreen().catch(() => {})
+      setIsDesktopFullscreen(true)
+    }
+  }, [])
+
+  const handleToggleAlwaysOnTop = useCallback(async () => {
+    if (window.gurushakeDesktop) {
+      const next = await window.gurushakeDesktop.toggleAlwaysOnTop()
+      setIsAlwaysOnTop(Boolean(next))
+    }
+  }, [])
+
+  // Keyboard shortcuts: '[' to toggle Left Panel, ']' to toggle Right Panel, '\' for cinema mode, 'F11' for Fullscreen
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'F11') {
+        e.preventDefault()
+        void handleToggleDesktopFullscreen()
+        return
+      }
+
       const activeTag = document.activeElement?.tagName.toLowerCase()
       if (activeTag === 'input' || activeTag === 'textarea' || (document.activeElement as HTMLElement)?.isContentEditable) {
         return
@@ -423,7 +463,7 @@ function App() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+  }, [handleToggleDesktopFullscreen])
 
   // Collapsible cards state with localStorage persistence
   const [collapsedCards, setCollapsedCards] = useState<Record<string, boolean>>(() => {
@@ -451,22 +491,6 @@ function App() {
   const toggleCard = (cardId: string) => {
     setCollapsedCards((prev) => {
       const next = { ...prev, [cardId]: !prev[cardId] }
-      try {
-        localStorage.setItem('gurushake_collapsed_cards', JSON.stringify(next))
-      } catch {}
-      return next
-    })
-  }
-
-  const toggleAllInPanel = (panel: 'left' | 'right', collapse: boolean) => {
-    setCollapsedCards((prev) => {
-      const next = { ...prev }
-      const keys = panel === 'left' 
-        ? ['card-freq', 'card-yt', 'card-media']
-        : ['card-color', 'card-density', 'card-pulse', 'card-presets', 'card-volume']
-      keys.forEach((k) => {
-        next[k] = collapse
-      })
       try {
         localStorage.setItem('gurushake_collapsed_cards', JSON.stringify(next))
       } catch {}
@@ -526,148 +550,16 @@ function App() {
     })
   }
 
-  // Card Order state with localStorage persistence
-  const DEFAULT_LEFT_CARDS = ['card-freq', 'card-yt', 'card-media']
-  const DEFAULT_RIGHT_CARDS = ['card-color', 'card-density', 'card-pulse', 'card-presets', 'card-volume']
-
-  const [leftCardOrder, setLeftCardOrder] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('gurushake_left_card_order_v2')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const existing = new Set(parsed)
-          const missing = DEFAULT_LEFT_CARDS.filter((c) => !existing.has(c))
-          return [...parsed.filter((c) => DEFAULT_LEFT_CARDS.includes(c)), ...missing]
-        }
-      }
-    } catch {}
-    return DEFAULT_LEFT_CARDS
-  })
-
-  const [rightCardOrder, setRightCardOrder] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('gurushake_right_card_order_v2')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const existing = new Set(parsed)
-          const missing = DEFAULT_RIGHT_CARDS.filter((c) => !existing.has(c))
-          return [...parsed.filter((c) => DEFAULT_RIGHT_CARDS.includes(c)), ...missing]
-        }
-      }
-    } catch {}
-    return DEFAULT_RIGHT_CARDS
-  })
-
-  // Card drag and drop state
-  const [draggedCard, setDraggedCard] = useState<{ panel: 'left' | 'right'; id: string } | null>(null)
-  const [dragOverCardId, setDragOverCardId] = useState<string | null>(null)
-
-  const handleCardDragStart = (panel: 'left' | 'right', id: string, e: React.DragEvent) => {
-    e.stopPropagation()
-    setDraggedCard({ panel, id })
-    e.dataTransfer.effectAllowed = 'move'
-    e.dataTransfer.setData('text/plain', id)
-  }
-
-  const handleCardDragOver = (id: string, e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    e.dataTransfer.dropEffect = 'move'
-    if (dragOverCardId !== id) {
-      setDragOverCardId(id)
-    }
-  }
-
-  const handleCardDrop = (panel: 'left' | 'right', targetId: string, e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setDragOverCardId(null)
-    if (!draggedCard || draggedCard.panel !== panel || draggedCard.id === targetId) {
-      return
-    }
-    const order = panel === 'left' ? [...leftCardOrder] : [...rightCardOrder]
-    const fromIdx = order.indexOf(draggedCard.id)
-    const toIdx = order.indexOf(targetId)
-    if (fromIdx === -1 || toIdx === -1) return
-
-    order.splice(fromIdx, 1)
-    order.splice(toIdx, 0, draggedCard.id)
-
-    if (panel === 'left') {
-      setLeftCardOrder(order)
-      try { localStorage.setItem('gurushake_left_card_order_v2', JSON.stringify(order)) } catch {}
-    } else {
-      setRightCardOrder(order)
-      try { localStorage.setItem('gurushake_right_card_order_v2', JSON.stringify(order)) } catch {}
-    }
-    setDraggedCard(null)
-  }
-
-  const moveCard = (panel: 'left' | 'right', id: string, direction: 'up' | 'down') => {
-    const order = panel === 'left' ? [...leftCardOrder] : [...rightCardOrder]
-    const idx = order.indexOf(id)
-    if (idx === -1) return
-    const targetIdx = direction === 'up' ? idx - 1 : idx + 1
-    if (targetIdx < 0 || targetIdx >= order.length) return
-
-    const [item] = order.splice(idx, 1)
-    order.splice(targetIdx, 0, item)
-
-    if (panel === 'left') {
-      setLeftCardOrder(order)
-      try { localStorage.setItem('gurushake_left_card_order_v2', JSON.stringify(order)) } catch {}
-    } else {
-      setRightCardOrder(order)
-      try { localStorage.setItem('gurushake_right_card_order_v2', JSON.stringify(order)) } catch {}
-    }
-  }
-
-  const resetCardOrder = (panel: 'left' | 'right') => {
-    if (panel === 'left') {
-      setLeftCardOrder(DEFAULT_LEFT_CARDS)
-      try { localStorage.setItem('gurushake_left_card_order_v2', JSON.stringify(DEFAULT_LEFT_CARDS)) } catch {}
-    } else {
-      setRightCardOrder(DEFAULT_RIGHT_CARDS)
-      try { localStorage.setItem('gurushake_right_card_order_v2', JSON.stringify(DEFAULT_RIGHT_CARDS)) } catch {}
-    }
-  }
-
-  const renderCardReorderHandle = (panel: 'left' | 'right', cardId: string) => (
-    <div 
-      className="card-drag-handle" 
-      draggable 
-      onDragStart={(e) => handleCardDragStart(panel, cardId, e)}
-      title="Drag to reorder card"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <GripVertical size={13} />
-    </div>
-  )
-
-  const renderCardReorderButtons = (panel: 'left' | 'right', cardId: string, index: number, total: number) => (
-    <div className="card-reorder-actions" onClick={(e) => e.stopPropagation()}>
-      <button 
-        type="button"
-        className="card-reorder-btn" 
-        title="Move card up"
-        disabled={index === 0}
-        onClick={() => moveCard(panel, cardId, 'up')}
-      >
-        <ChevronUp size={11} />
-      </button>
-      <button 
-        type="button"
-        className="card-reorder-btn" 
-        title="Move card down"
-        disabled={index === total - 1}
-        onClick={() => moveCard(panel, cardId, 'down')}
-      >
-        <ChevronDown size={11} />
-      </button>
-    </div>
-  )
+  // Streamlined Card Layout (2 Left sections, 3 Right sections)
+  const DEFAULT_LEFT_CARDS = ['card-freq', 'card-yt']
+  const DEFAULT_RIGHT_CARDS = ['card-color', 'card-presets', 'card-volume']
+  const leftCardOrder = DEFAULT_LEFT_CARDS
+  const rightCardOrder = DEFAULT_RIGHT_CARDS
+  const dragOverCardId: string | null = null
+  const handleCardDragOver = (_id: string, _e: React.DragEvent) => {}
+  const handleCardDrop = (_panel: 'left' | 'right', _targetId: string, _e: React.DragEvent) => {}
+  const renderCardReorderHandle = (_panel: 'left' | 'right', _cardId: string) => null
+  const renderCardReorderButtons = (_panel: 'left' | 'right', _cardId: string, _index: number, _total: number) => null
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const stageVideoRef = useRef<HTMLVideoElement | null>(null)
@@ -893,33 +785,36 @@ function App() {
     setEqHigh(gains.high)
   }
 
-  // Haptic feedback helper
+  // Haptic feedback helper (Mobile Capacitor Haptics + Desktop Gamepad/Steam Deck rumble fallback)
   const triggerHaptic = async (style = ImpactStyle.Light) => {
     try {
-      await Haptics.impact({ style })
+      if (Capacitor.isNativePlatform()) {
+        await Haptics.impact({ style })
+        return
+      }
+      if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
+        const pads = navigator.getGamepads()
+        for (const pad of pads) {
+          const actuator = (pad as any)?.vibrationActuator
+          if (actuator && typeof actuator.playEffect === 'function') {
+            const intensity = style === ImpactStyle.Heavy ? 0.65 : style === ImpactStyle.Medium ? 0.35 : 0.15
+            void actuator.playEffect('dual-rumble', {
+              startDelay: 0,
+              duration: 45,
+              weakMagnitude: intensity,
+              strongMagnitude: intensity * 0.7,
+            }).catch(() => {})
+            break
+          }
+        }
+      }
     } catch {}
   }
 
-  // Gated Rotation Handler (PRO feature)
+  // Plate 360° Rotation Handler
   const handleToggleRotation = () => {
     triggerHaptic()
-    if (!isPro) {
-      setShowProModal(true)
-      return
-    }
     setIsRotating(!isRotating)
-  }
-
-  const handleUpgradePro = () => {
-    triggerHaptic(ImpactStyle.Heavy)
-    setIsPro(true)
-    setShowProModal(false)
-    alert('✨ Welcome to Gurushake Pro! All premium features unlocked.')
-  }
-
-  const handleRestorePurchases = () => {
-    triggerHaptic(ImpactStyle.Medium)
-    alert('Checking Apple ID receipt... All purchases restored!')
   }
 
   // Core File Processing function
@@ -1191,15 +1086,20 @@ function App() {
     setSongHistory(updated)
   }
 
-  // Save current pattern
+  // Save current pattern (inline input compatible with Electron & Web)
   const handleSavePreset = () => {
     const defaultName = `Pattern N=${n}, M=${m} (${resonantFrequency}Hz)`
-    const inputName = prompt('Save Pattern Preset\nEnter a custom title:', defaultName)
-    if (inputName === null) return
+    setPresetNameInput(defaultName)
+    setIsNamingPreset(true)
+  }
+
+  const handleConfirmSavePreset = (customName?: string) => {
+    const defaultName = `Pattern N=${n}, M=${m} (${resonantFrequency}Hz)`
+    const chosenName = (customName ?? presetNameInput).trim() || defaultName
 
     const newPreset: SavedPreset = {
       id: 'preset-' + Date.now(),
-      name: inputName.trim() || defaultName,
+      name: chosenName,
       n,
       m,
       baseFrequency,
@@ -1209,6 +1109,8 @@ function App() {
     }
 
     setSavedPresets((prev) => [newPreset, ...prev])
+    setIsNamingPreset(false)
+    setPresetNameInput('')
   }
 
   // Load a saved preset
@@ -1331,17 +1233,32 @@ function App() {
                   </div>
                 )}
 
-                {/* Direct Slider for Resonant Frequency */}
+                {/* Direct Slider for Resonant Frequency + Quick Harmonic Pills */}
                 <div className="direct-freq-group">
                   <div className="control-header">
-                    <span className="control-label" style={{ fontSize: '0.65rem' }}>Target Frequency Slider</span>
-                    <span className="control-val" style={{ fontSize: '0.65rem' }}>{resonantFrequency} Hz</span>
+                    <span className="control-label" style={{ fontSize: '0.65rem' }}>Frequency Tuning</span>
+                    <span className="control-val" style={{ fontSize: '0.65rem' }}>{getNoteName(resonantFrequency)}</span>
                   </div>
                   <input 
                     type="range" min="0" max="3000" step="1" 
                     value={resonantFrequency} 
                     onChange={(e) => handleSetResonantFrequencyInput(e.target.value)} 
                   />
+                  <div className="preset-grid" style={{ marginTop: '0.45rem' }}>
+                    {[40, 432, 528].map((freq) => (
+                      <button 
+                        key={freq}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(ImpactStyle.Light)
+                          handleBaseFreqSliderChange(freq)
+                        }}
+                        className={`preset-btn ${baseFrequency === freq ? 'active' : ''}`}
+                      >
+                        {freq} Hz
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Resonant Modes (N, M) Section */}
@@ -1349,14 +1266,14 @@ function App() {
                   <div className="panel-sub-header">
                     <div className="panel-sub-title">
                       <Sliders size={12} style={{ color: '#00f3ff' }} />
-                      <span>Resonant Modes</span>
+                      <span>Pattern Modes</span>
                     </div>
                     <span className="panel-sub-tag">({n}, {m})</span>
                   </div>
 
                   <div className="control-item">
                     <div className="control-header">
-                      <span className="control-label">Horizontal Pattern (N)</span>
+                      <span className="control-label">Horizontal (N)</span>
                       <span className="control-val">{n}</span>
                     </div>
                     <input 
@@ -1372,7 +1289,7 @@ function App() {
                   
                   <div className="control-item" style={{ marginTop: '0.45rem' }}>
                     <div className="control-header">
-                      <span className="control-label">Vertical Pattern (M)</span>
+                      <span className="control-label">Vertical (M)</span>
                       <span className="control-val">{m}</span>
                     </div>
                     <input 
@@ -1384,45 +1301,6 @@ function App() {
                         setM(parseFloat(e.target.value))
                       }} 
                     />
-                  </div>
-                </div>
-
-                {/* Base Tone Tuning Section */}
-                <div className="panel-sub-section">
-                  <div className="panel-sub-header">
-                    <div className="panel-sub-title">
-                      <Zap size={12} style={{ color: '#eab308' }} />
-                      <span>Base Tone Tuning</span>
-                    </div>
-                    <span className="panel-sub-tag">{baseFrequency} Hz</span>
-                  </div>
-
-                  <div className="control-item">
-                    <div className="control-header">
-                      <span className="control-label">Base Tone</span>
-                      <span className="control-val">{baseFrequency}Hz</span>
-                    </div>
-                    <input 
-                      type="range" min="0" max="1500" step="1" 
-                      value={baseFrequency} 
-                      onChange={(e) => handleBaseFreqSliderChange(parseInt(e.target.value))} 
-                    />
-                  </div>
-
-                  <div className="preset-grid" style={{ marginTop: '0.5rem' }}>
-                    {[40, 432, 528].map((freq) => (
-                      <button 
-                        key={freq}
-                        type="button"
-                        onClick={() => {
-                          triggerHaptic(ImpactStyle.Light)
-                          handleBaseFreqSliderChange(freq)
-                        }}
-                        className={`preset-btn ${baseFrequency === freq ? 'active' : ''}`}
-                      >
-                        {freq} Hz
-                      </button>
-                    ))}
                   </div>
                 </div>
               </div>
@@ -1608,16 +1486,16 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-yt')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('left', 'card-yt')}
-                <span className="card-title-text" style={{ color: '#ff0000' }}>
-                  <Youtube size={14} />
-                  <span>YouTube Visualizer</span>
+                <span className="card-title-text" style={{ color: isMediaActive ? '#22c55e' : '#ff0000' }}>
+                  <Music size={14} />
+                  <span>Music & Media</span>
                 </span>
               </div>
               <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-yt', index, total)}
-                {youtubeVideoId ? (
-                  <span className="toggle-badge active" style={{ background: '#ff0000', borderColor: '#ff0000', color: '#ffffff', fontSize: '0.58rem' }}>
-                    ACTIVE
+                {isMediaActive ? (
+                  <span className="toggle-badge active" style={{ background: '#22c55e', borderColor: '#22c55e', color: '#050507', fontSize: '0.58rem' }}>
+                    {isMediaPlaying ? 'PLAYING' : 'PAUSED'}
                   </span>
                 ) : (
                   songHistory.length > 0 && (
@@ -1627,6 +1505,14 @@ function App() {
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-yt'] ? 'collapsed' : ''}`} />
               </div>
             </div>
+
+            <input 
+              type="file" 
+              ref={fileInputRef} 
+              accept="audio/*,video/*" 
+              onChange={handleFileChange} 
+              className="hidden-file-input" 
+            />
 
             {!collapsedCards['card-yt'] && (
               <div className="card-body">
@@ -1675,11 +1561,89 @@ function App() {
                 )}
 
                 {ytError && (
-                  <div className="yt-status-msg yt-status-error">
-                    <X size={12} />
+                  <div className="yt-status-msg yt-status-error" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
+                    <X size={12} style={{ flexShrink: 0 }} />
                     <span>{ytError}</span>
                   </div>
                 )}
+
+                {/* Unified Local File Upload or Active Track Bar */}
+                <div style={{ marginTop: '0.55rem' }}>
+                  {!isMediaActive ? (
+                    <div 
+                      className={`file-dropzone compact-dropzone ${isDraggingFile ? 'drag-over' : ''}`}
+                      onClick={() => fileInputRef.current?.click()}
+                      onDragOver={handleDragOver}
+                      onDrop={handleDrop}
+                    >
+                      <Upload size={16} className="dropzone-icon" />
+                      <div className="dropzone-text-col">
+                        <span className="dropzone-text">Or drop local audio / video file</span>
+                        <span className="dropzone-sub">MP3, WAV, FLAC, MP4, WEBM</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="media-playback-box">
+                      <div className="media-track-info">
+                        <div className="media-track-icon-wrapper">
+                          {youtubeVideoId ? <Youtube size={16} style={{ color: '#ff0000' }} /> : isVideoFile ? <Video size={16} /> : <FileAudio size={16} />}
+                        </div>
+                        <div className="media-track-meta">
+                          <span className="media-filename" title={mediaFileName}>{mediaFileName}</span>
+                          <div className="media-meta-row">
+                            <span className="media-freq-indicator">
+                              {detectedMediaFreq > 0 ? `♪ ${detectedMediaFreq} Hz (${getNoteName(detectedMediaFreq)})` : 'Analyzing...'}
+                            </span>
+                            <span className="media-time-indicator">
+                              {formatTime(mediaCurrentTime)} / {formatTime(mediaDuration)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="media-timeline-wrapper">
+                        <input 
+                          type="range"
+                          min="0"
+                          max={mediaDuration || 100}
+                          step="0.1"
+                          value={mediaCurrentTime}
+                          onChange={(e) => handleSeekMedia(parseFloat(e.target.value))}
+                          className="media-scrubber"
+                        />
+                      </div>
+
+                      <div className="media-controls-row">
+                        <button 
+                          onClick={toggleMediaPlay}
+                          className={`media-ctrl-btn ${isMediaPlaying ? 'playing' : ''}`}
+                          title={isMediaPlaying ? 'Pause Track' : 'Play Track'}
+                        >
+                          {isMediaPlaying ? <Pause size={15} /> : <Play size={15} />}
+                          <span>{isMediaPlaying ? 'PAUSE' : 'PLAY'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="media-upload-another-btn"
+                          title="Choose a local audio or video file"
+                        >
+                          <Upload size={13} />
+                          <span>FILE</span>
+                        </button>
+
+                        <button 
+                          onClick={handleCloseMedia}
+                          className="media-close-btn"
+                          title="Close Track"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 {/* Recent Songs History (Last 5 Songs put through the site) */}
                 <div className={`song-history-section ${isRecentSongsCollapsed ? 'is-collapsed' : ''}`}>
@@ -1922,19 +1886,22 @@ function App() {
               <div className="card-header-left">
                 {renderCardReorderHandle('right', 'card-color')}
                 <span className="card-title-text">
-                  <Palette size={14} />
-                  <span>Particle Color</span>
+                  <Palette size={14} style={{ color: '#00f3ff' }} />
+                  <span>Visuals & Particles</span>
                 </span>
               </div>
               <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-color', index, total)}
+                <span className="card-collapsed-summary">{(particleCount / 1000).toFixed(0)}k</span>
                 <span 
                   style={{ 
-                    width: 13, 
-                    height: 13, 
+                    width: 12, 
+                    height: 12, 
                     borderRadius: '50%', 
-                    backgroundColor: particleColor, 
-                    boxShadow: `0 0 6px ${particleColor}`,
+                    background: isColorCycling
+                      ? 'conic-gradient(#ff0055, #ffaa00, #00ff66, #00f3ff, #7700ff, #ff0055)'
+                      : particleColor, 
+                    boxShadow: isColorCycling ? '0 0 8px #00f3ff' : `0 0 6px ${particleColor}`,
                     display: 'inline-block'
                   }} 
                 />
@@ -1944,49 +1911,146 @@ function App() {
 
             {!collapsedCards['card-color'] && (
               <div className="card-body">
+                {/* Color Swatches + Custom Color Picker + Step/Cycle Controls */}
                 <div className="color-presets-row">
                   {COLOR_PRESETS.map((preset) => (
                     <button
                       key={preset.hex}
                       title={preset.name}
-                      onClick={() => setParticleColor(preset.hex)}
-                      className={`color-swatch-btn ${particleColor.toLowerCase() === preset.hex.toLowerCase() ? 'active' : ''}`}
+                      onClick={() => {
+                        setIsColorCycling(false)
+                        setParticleColor(preset.hex)
+                      }}
+                      className={`color-swatch-btn ${!isColorCycling && particleColor.toLowerCase() === preset.hex.toLowerCase() ? 'active' : ''}`}
                       style={{ backgroundColor: preset.hex, color: preset.hex }}
                     />
                   ))}
-                </div>
-
-                <div className="color-picker-wrapper">
                   <input
                     type="color"
                     value={particleColor}
-                    onChange={(e) => setParticleColor(e.target.value)}
+                    onChange={(e) => {
+                      setIsColorCycling(false)
+                      setParticleColor(e.target.value)
+                    }}
                     className="color-picker-input"
+                    title="Choose custom particle color"
+                    style={{ width: 28, height: 28, padding: 0, borderRadius: '50%', cursor: 'pointer' }}
                   />
-                  <span className="color-hex-code">{particleColor}</span>
                 </div>
 
-                {/* Board Shape Selector (Square / Circle) */}
-                <div className="board-shape-section">
-                  <span className="control-label">Board Shape</span>
-                  <div className="board-shape-toggle-row">
-                    <button
+                {/* Color Rotation (Auto-Cycle & Next Preset) */}
+                <div className="panel-sub-section" style={{ marginTop: '0.6rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span className="control-label" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <RotateCw size={12} className={isColorCycling ? 'animate-spin-slow' : ''} style={{ color: isColorCycling ? '#00f3ff' : 'var(--text-dim)' }} />
+                      <span>Rotate Colors</span>
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(ImpactStyle.Light)
+                          setIsColorCycling(false)
+                          const curIdx = COLOR_PRESETS.findIndex((p) => p.hex.toLowerCase() === particleColor.toLowerCase())
+                          const nextIdx = (curIdx + 1) % COLOR_PRESETS.length
+                          setParticleColor(COLOR_PRESETS[nextIdx].hex)
+                        }}
+                        className="toggle-badge"
+                        style={{ fontSize: '0.58rem' }}
+                        title="Step to next preset color"
+                      >
+                        NEXT
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(ImpactStyle.Light)
+                          setIsColorCycling((prev) => !prev)
+                        }}
+                        className={`toggle-badge ${isColorCycling ? 'active' : ''}`}
+                        style={{
+                          fontSize: '0.58rem',
+                          background: isColorCycling ? 'linear-gradient(90deg, #ff0077, #00f3ff)' : undefined,
+                          color: isColorCycling ? '#ffffff' : undefined,
+                          borderColor: isColorCycling ? '#00f3ff' : undefined
+                        }}
+                        title="Automatically smoothly cycle through the color spectrum"
+                      >
+                        {isColorCycling ? `AUTO ${colorCycleSpeed.toFixed(1)}x` : 'AUTO OFF'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {isColorCycling && (
+                    <div className="control-item" style={{ marginTop: '0.45rem' }}>
+                      <div className="control-header">
+                        <span className="control-label" style={{ fontSize: '0.62rem' }}>Cycle Speed</span>
+                        <span className="control-val" style={{ fontSize: '0.62rem' }}>{colorCycleSpeed.toFixed(1)}x</span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0.2"
+                        max="4.0"
+                        step="0.2"
+                        value={colorCycleSpeed}
+                        onChange={(e) => setColorCycleSpeed(parseFloat(e.target.value))}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* Particle Density Slider */}
+                <div className="panel-sub-section" style={{ marginTop: '0.65rem' }}>
+                  <div className="control-item">
+                    <div className="control-header">
+                      <span className="control-label">Particle Density</span>
+                      <span className="control-val">{(particleCount / 1000).toFixed(1)}k</span>
+                    </div>
+                    <input 
+                      type="range" 
+                      min={devicePerf.minParticles} 
+                      max={devicePerf.maxParticles} 
+                      step={devicePerf.stepParticles} 
+                      value={Math.min(particleCount, devicePerf.maxParticles)} 
+                      onChange={(e) => {
+                        triggerHaptic(ImpactStyle.Light)
+                        setParticleCount(parseInt(e.target.value))
+                      }} 
+                    />
+                  </div>
+                </div>
+
+                {/* Optional Rhythmic Beat Pulse Toggle */}
+                <div className="panel-sub-section" style={{ marginTop: '0.55rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span className="control-label" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Activity size={12} style={{ color: isPulsing ? '#ff7700' : 'var(--text-dim)' }} />
+                      <span>Beat Pulse</span>
+                    </span>
+                    <button 
                       type="button"
-                      className={`board-shape-pill-btn ${plateShape === 'square' ? 'active' : ''}`}
-                      onClick={() => handleSelectPlateShape('square')}
+                      onClick={() => setIsPulsing(!isPulsing)}
+                      className={`toggle-badge ${isPulsing ? 'active' : ''}`}
+                      style={{
+                        fontSize: '0.6rem',
+                        background: isPulsing ? '#ff7700' : undefined,
+                        color: isPulsing ? '#000000' : undefined,
+                        borderColor: isPulsing ? '#ff7700' : undefined
+                      }}
                     >
-                      <Square size={13} />
-                      <span>Square</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`board-shape-pill-btn ${plateShape === 'circle' ? 'active' : ''}`}
-                      onClick={() => handleSelectPlateShape('circle')}
-                    >
-                      <Circle size={13} />
-                      <span>Circle</span>
+                      {isPulsing ? `${pulseTempoBpm} BPM` : 'OFF'}
                     </button>
                   </div>
+
+                  {isPulsing && (
+                    <div className="control-item" style={{ marginTop: '0.45rem' }}>
+                      <input 
+                        type="range" min="20" max="360" step="5"
+                        value={pulseTempoBpm}
+                        onChange={(e) => setPulseTempoBpm(parseInt(e.target.value))}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2234,14 +2298,55 @@ function App() {
 
             {!collapsedCards['card-presets'] && (
               <div className="card-body">
-                <button 
-                  onClick={handleSavePreset}
-                  className="save-pattern-btn"
-                  title="Save current frequency and pattern parameters"
-                >
-                  <Star size={14} fill="currentColor" />
-                  <span>Save Current Pattern</span>
-                </button>
+                {!isNamingPreset ? (
+                  <button 
+                    onClick={handleSavePreset}
+                    className="save-pattern-btn"
+                    title="Save current frequency and pattern parameters"
+                  >
+                    <Star size={14} fill="currentColor" />
+                    <span>Save Current Pattern</span>
+                  </button>
+                ) : (
+                  <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.55rem' }}>
+                    <input
+                      type="text"
+                      value={presetNameInput}
+                      onChange={(e) => setPresetNameInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleConfirmSavePreset()
+                        if (e.key === 'Escape') setIsNamingPreset(false)
+                      }}
+                      placeholder="Preset name..."
+                      autoFocus
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        background: 'rgba(255,255,255,0.06)',
+                        border: '1px solid rgba(0, 243, 255, 0.35)',
+                        borderRadius: '8px',
+                        color: '#fff',
+                        padding: '0.4rem 0.55rem',
+                        fontSize: '0.75rem',
+                        outline: 'none'
+                      }}
+                    />
+                    <button
+                      onClick={() => handleConfirmSavePreset()}
+                      className="toggle-badge active"
+                      style={{ padding: '0 0.65rem', fontSize: '0.7rem' }}
+                    >
+                      Save
+                    </button>
+                    <button
+                      onClick={() => setIsNamingPreset(false)}
+                      className="panel-swap-btn"
+                      title="Cancel"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
 
                 <div className="saved-presets-list custom-scrollbar">
                   {savedPresets.length === 0 ? (
@@ -2311,10 +2416,9 @@ function App() {
                   }}
                   className={`toggle-badge ${isRotating ? 'active' : ''}`}
                   style={{ fontSize: '0.58rem' }}
-                  title={isRotating ? "Click to Keep Centered (No Rotation)" : (!isPro ? "PRO Feature: Click to Unlock 360° Rotation" : "Click to Enable Slow Rotation")}
+                  title={isRotating ? "Click to Keep Centered (No Rotation)" : "Click to Enable Slow Rotation"}
                 >
                   {isRotating ? 'SLOW ROTATE' : 'CENTERED'}
-                  {!isPro && <span className="pro-lock-badge">PRO</span>}
                 </button>
                 <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-motion'] ? 'collapsed' : ''}`} />
               </div>
@@ -2337,19 +2441,6 @@ function App() {
                   <Sliders size={14} style={{ color: '#00f3ff' }} />
                   <span>Sound System</span>
                 </span>
-                {!isPro && (
-                  <span 
-                    className="card-pro-tag"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      triggerHaptic()
-                      setShowProModal(true)
-                    }}
-                    title="Unlock with Gurushake Pro"
-                  >
-                    <Sparkles size={10} /> PRO
-                  </span>
-                )}
               </div>
               <div className="card-header-right">
                 {renderCardReorderButtons('right', 'card-volume', index, total)}
@@ -2400,32 +2491,10 @@ function App() {
                   />
                 </div>
 
-                {!isPro ? (
-                  <div 
-                    className="sound-pro-banner"
-                    onClick={() => {
-                      triggerHaptic()
-                      setShowProModal(true)
-                    }}
-                  >
-                    <div className="sound-pro-banner-glow" />
-                    <div className="sound-pro-banner-body">
-                      <div className="sound-pro-banner-icon">
-                        <Sparkles size={18} />
-                      </div>
-                      <div className="sound-pro-banner-info">
-                        <div className="sound-pro-banner-title">PRO Sound Suite</div>
-                        <div className="sound-pro-banner-sub">Unlock 4 Synthesis Timbres, Studio Master EQ & Limiter</div>
-                      </div>
-                      <button className="sound-pro-banner-btn">UNLOCK</button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {/* Timbre Selection Section */}
-                    <div className="sound-section-divider">
-                      <span>SYNTHESIS TIMBRE</span>
-                    </div>
+                {/* Timbre Selection Section */}
+                <div className="sound-section-divider">
+                  <span>SYNTHESIS TIMBRE</span>
+                </div>
                     <div className="timbre-chips-grid">
                       {(
                         [
@@ -2522,8 +2591,6 @@ function App() {
                       <Zap size={11} className="limiter-icon" />
                       <span>Master Studio Limiter Active • 0-Clip Protection</span>
                     </div>
-                  </>
-                )}
               </div>
             )}
           </section>
@@ -2593,64 +2660,34 @@ function App() {
             <h1 
               className="brand-title"
               onClick={() => setShowWelcome(true)}
-              title="Return to Home Page"
+              title="Return to Welcome Guide"
             >
               GURUSHAKE
             </h1>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <button 
-                onClick={() => setShowWelcome(true)} 
-                className="brand-home-btn"
-                title="Return to Home Page"
-              >
-                <Home size={12} />
-                <span>Home</span>
-              </button>
               <button
-                onClick={toggleSwapSides}
-                className="panel-swap-btn"
-                title={!isPanelsSwapped ? "Dock this panel on the Right" : "Dock this panel on the Left"}
+                onClick={() => void handleToggleDesktopFullscreen()}
+                className={`panel-swap-btn ${isDesktopFullscreen ? 'active' : ''}`}
+                title={isDesktopFullscreen ? "Exit Fullscreen (Hotkey: F11)" : "Enter Fullscreen (Hotkey: F11)"}
               >
-                <ArrowLeftRight size={13} />
+                {isDesktopFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
               </button>
+              {isDesktopApp && (
+                <button
+                  onClick={() => void handleToggleAlwaysOnTop()}
+                  className={`panel-swap-btn ${isAlwaysOnTop ? 'active' : ''}`}
+                  style={isAlwaysOnTop ? { borderColor: '#00f3ff', color: '#00f3ff' } : undefined}
+                  title={isAlwaysOnTop ? "Pinned Always on Top (Click to Unpin)" : "Pin Window Always on Top"}
+                >
+                  <Layers size={13} />
+                </button>
+              )}
               <button
                 onClick={() => setIsLeftCollapsed(true)}
                 className="panel-collapse-btn"
-                title={!isPanelsSwapped ? "Collapse Left Panel (Hotkey: [)" : "Collapse Panel (Hotkey: [)"}
+                title="Hide Left Panel (Hotkey: [)"
               >
                 {!isPanelsSwapped ? <PanelLeftClose size={15} /> : <PanelRightClose size={15} />}
-              </button>
-            </div>
-          </div>
-
-          <div className="panel-sub-bar">
-            <div className="brand-subtitle">
-              <span className="pulse-dot" />
-              <span>Cymatics Engine</span>
-            </div>
-            <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
-              <button 
-                onClick={() => toggleAllInPanel('left', false)} 
-                className="panel-sub-link"
-                title="Expand all cards in Left Panel"
-              >
-                Expand
-              </button>
-              <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
-              <button 
-                onClick={() => toggleAllInPanel('left', true)} 
-                className="panel-sub-link"
-                title="Collapse all cards in Left Panel"
-              >
-                Collapse
-              </button>
-              <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
-              <button 
-                onClick={() => resetCardOrder('left')} 
-                className="panel-sub-link"
-                title="Reset card order to default"
-              >
-                Reset
               </button>
             </div>
           </div>
@@ -2871,6 +2908,8 @@ function App() {
             isPlaying={isPlaying} 
             particleCount={particleCount}
             particleColor={particleColor}
+            isColorCycling={isColorCycling}
+            colorCycleSpeed={colorCycleSpeed}
             plateShape={plateShape}
             isRotating={isRotating}
             isPulsing={isPulsing}
@@ -2957,11 +2996,25 @@ function App() {
             onClick={() => {
               handleToggleRotation()
             }}
-            title={isRotating ? "Rotation: ON (Click for Static)" : (!isPro ? "360° Rotation (PRO Feature)" : "Rotation: OFF")}
+            title={isRotating ? "Rotation: ON (Click for Static)" : "Rotation: OFF (Click for 360° Rotation)"}
           >
             <RotateCw size={15} />
             <span>360°</span>
-            {!isPro && <span className="pattern-bar-pro-tag">PRO</span>}
+          </button>
+
+          <button
+            type="button"
+            className={`pattern-bar-btn shape-btn ${isLeftCollapsed && isRightCollapsed ? 'active' : ''}`}
+            onClick={() => {
+              triggerHaptic(ImpactStyle.Light)
+              const nextCollapsed = !(isLeftCollapsed && isRightCollapsed)
+              setIsLeftCollapsed(nextCollapsed)
+              setIsRightCollapsed(nextCollapsed)
+            }}
+            title={isLeftCollapsed && isRightCollapsed ? "Exit Zen Mode (Show Controls - Hotkey: \\)" : "Zen Mode (Hide Both Sidebars - Hotkey: \\)"}
+          >
+            {isLeftCollapsed && isRightCollapsed ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            <span>{isLeftCollapsed && isRightCollapsed ? 'CONTROLS' : 'ZEN'}</span>
           </button>
         </div>
 
@@ -3028,18 +3081,14 @@ function App() {
           </button>
 
           <button 
-            className={`mobile-nav-btn ${!isPro ? 'pro-btn' : ''}`}
+            className="mobile-nav-btn"
             onClick={() => {
               triggerHaptic()
-              if (!isPro) {
-                setShowProModal(true)
-              } else {
-                setShowWelcome(true)
-              }
+              setShowWelcome(true)
             }}
           >
             <Sparkles size={18} />
-            <span className="mobile-nav-label">{!isPro ? 'Go Pro' : 'Guide'}</span>
+            <span className="mobile-nav-label">Guide</span>
           </button>
         </nav>
 
@@ -3175,58 +3224,29 @@ function App() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
             <div className="right-panel-title">
               <Sliders size={13} className="title-icon" />
-              <span>ENGINE CONTROLS</span>
+              <span>STUDIO CONTROLS</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <button
                 onClick={() => setShowWelcome(true)}
                 className="panel-swap-btn"
-                title="Return to Home Page"
+                title="Open Welcome Guide (Hotkey: H)"
               >
                 <Home size={13} />
               </button>
               <button
                 onClick={toggleSwapSides}
                 className="panel-swap-btn"
-                title={isPanelsSwapped ? "Dock this panel on the Right" : "Dock this panel on the Left"}
+                title={isPanelsSwapped ? "Swap Sidebars" : "Swap Sidebars"}
               >
                 <ArrowLeftRight size={13} />
               </button>
               <button
                 onClick={() => setIsRightCollapsed(true)}
                 className="panel-collapse-btn"
-                title={isPanelsSwapped ? "Collapse Left Panel (Hotkey: ])" : "Collapse Right Panel (Hotkey: ])"}
+                title="Hide Right Panel (Hotkey: ])"
               >
                 {isPanelsSwapped ? <PanelLeftClose size={15} /> : <PanelRightClose size={15} />}
-              </button>
-            </div>
-          </div>
-
-          <div className="panel-sub-bar">
-            <span className="control-label" style={{ fontSize: '0.62rem' }}>Controls & Tuning</span>
-            <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
-              <button 
-                onClick={() => toggleAllInPanel('right', false)} 
-                className="panel-sub-link"
-                title="Expand all sections in Right Panel"
-              >
-                Expand
-              </button>
-              <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
-              <button 
-                onClick={() => toggleAllInPanel('right', true)} 
-                className="panel-sub-link"
-                title="Collapse all sections in Right Panel"
-              >
-                Collapse
-              </button>
-              <span style={{ color: 'rgba(255,255,255,0.2)', fontSize: '0.6rem' }}>•</span>
-              <button 
-                onClick={() => resetCardOrder('right')} 
-                className="panel-sub-link"
-                title="Reset card order to default"
-              >
-                Reset
               </button>
             </div>
           </div>
@@ -3236,15 +3256,6 @@ function App() {
           {rightCardOrder.map((cardId, index) => renderRightCard(cardId, index))}
         </div>
       </aside>
-
-      {/* Gurushake Pro Paywall Modal */}
-      <ProModal
-        isOpen={showProModal}
-        onClose={() => setShowProModal(false)}
-        onUpgrade={handleUpgradePro}
-        onRestore={handleRestorePurchases}
-        isPro={isPro}
-      />
     </main>
   )
 }

@@ -23,8 +23,9 @@ dist-ssr
 *.sln
 *.sw?
 
-# Cache and yt-dlp binary
+# Cache, yt-dlp binary, and packaged desktop builds
 .cache
 bin/
+release/
 cloudflared.yml
 

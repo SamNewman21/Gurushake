@@ -4,11 +4,28 @@
  * to guarantee fluid 60-120 FPS across all mobile hardware generations.
  */
 
-export type DevicePerformanceTier = 'low' | 'standard' | 'high';
+export type DevicePerformanceTier = 'low' | 'standard' | 'high' | 'ultra';
+
+export interface GurushakeDesktopBridge {
+  isDesktop: boolean;
+  platform: string;
+  toggleFullscreen: () => Promise<boolean>;
+  toggleAlwaysOnTop: () => Promise<boolean>;
+  getWindowState: () => Promise<{ isFullscreen: boolean; isAlwaysOnTop: boolean }>;
+  quitApp: () => Promise<void>;
+  onWindowStateChange: (cb: (state: { isFullscreen: boolean; isAlwaysOnTop: boolean }) => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    gurushakeDesktop?: GurushakeDesktopBridge;
+  }
+}
 
 export interface DevicePerformanceProfile {
   tier: DevicePerformanceTier;
   isMobile: boolean;
+  isDesktopApp?: boolean;
   minParticles: number;
   defaultParticles: number;
   maxParticles: number;
@@ -31,8 +48,10 @@ export function detectDevicePerformance(): DevicePerformanceProfile {
     };
   }
 
+  const isDesktopApp = Boolean(window.gurushakeDesktop?.isDesktop);
   const ua = navigator.userAgent || '';
-  const isMobile = window.innerWidth <= 900 || /iPhone|iPad|iPod|Android/i.test(ua);
+  const hasTouch = 'ontouchstart' in window && (navigator.maxTouchPoints || 0) > 0;
+  const isMobile = !isDesktopApp && (/iPhone|iPad|iPod|Android/i.test(ua) || (window.innerWidth <= 900 && hasTouch));
   
   // Hardware concurrency (CPU cores)
   const cores = navigator.hardwareConcurrency || 4;
@@ -56,6 +75,7 @@ export function detectDevicePerformance(): DevicePerformanceProfile {
     return {
       tier: 'low',
       isMobile: true,
+      isDesktopApp: false,
       minParticles: 3000,
       defaultParticles: 12000,
       maxParticles: 20000, // Capped at 20k to guarantee 60 FPS without overheating
@@ -69,6 +89,7 @@ export function detectDevicePerformance(): DevicePerformanceProfile {
     return {
       tier: 'standard',
       isMobile: true,
+      isDesktopApp: false,
       minParticles: 5000,
       defaultParticles: 18000,
       maxParticles: 35000, // Balanced fidelity for modern mobile GPUs
@@ -78,10 +99,26 @@ export function detectDevicePerformance(): DevicePerformanceProfile {
     };
   }
 
-  // Desktop or high-power workstation
+  // Native Desktop / Steam build or high-core workstation
+  if (isDesktopApp) {
+    return {
+      tier: 'ultra',
+      isMobile: false,
+      isDesktopApp: true,
+      minParticles: 5000,
+      defaultParticles: 35000,
+      maxParticles: 120000,
+      stepParticles: 5000,
+      tierBadge: 'Steam Desktop Ultra',
+      tierDescription: 'Native desktop GPU physics resolution',
+    };
+  }
+
+  // Desktop browser or workstation
   return {
     tier: 'high',
     isMobile: false,
+    isDesktopApp: false,
     minParticles: 5000,
     defaultParticles: 25000,
     maxParticles: 80000,
