@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
+import { handleMusicApi, ytDlpEnv } from './musicLookup.mjs'
 
 const execFileAsync = promisify(execFile)
 const __filename = fileURLToPath(import.meta.url)
@@ -163,7 +164,6 @@ function startLocalDesktopServer() {
           if (!existingAudio || !fs.existsSync(metaFile)) {
             console.log(`[GuruShake Desktop] Fetching YouTube audio for ${videoId}...`)
             const { stdout } = await execFileAsync(ytDlpPath, [
-              '--no-check-certificate',
               '--no-warnings',
               '--no-simulate',
               '--no-playlist',
@@ -174,7 +174,7 @@ function startLocalDesktopServer() {
               '-o',
               path.join(cacheDir, '%(id)s.%(ext)s'),
               `https://www.youtube.com/watch?v=${videoId}`
-            ])
+            ], { env: ytDlpEnv() })
 
             const parts = stdout.trim().split('###')
             if (parts[0]) title = parts[0]
@@ -199,6 +199,15 @@ function startLocalDesktopServer() {
               audioUrl: `/api/yt-audio?id=${videoId}`
             })
           )
+          return
+        }
+
+        // 1b. GET /api/music/lookup?q=  |  /api/music/match?title=&artist=&duration=
+        if (pathname === '/api/music/lookup' || pathname === '/api/music/match') {
+          const { ytDlpPath } = await ensureDirsAndBinary()
+          const { status, body } = await handleMusicApi(pathname, parsedUrl.searchParams, ytDlpPath)
+          res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' })
+          res.end(JSON.stringify(body))
           return
         }
 

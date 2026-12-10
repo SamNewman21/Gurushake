@@ -1,4 +1,4 @@
-# GuruShake — Project Handoff & Steam Roadmap
+# GuruShake — Project Handoff & Architecture Guide
 
 ## 1. Project Location & Repositories
 - **Workspace Path:** `/Users/samnewman/.gemini/antigravity/scratch/gurushake`
@@ -14,7 +14,7 @@
   ```bash
   npm --prefix /Users/samnewman/.gemini/antigravity/scratch/gurushake run dev
   ```
-  > **Note for AI Agents:** Because the Vite server runs `bin/yt-dlp` to fetch YouTube audio streams (`/api/yt-load`), always run the dev server with network access enabled (`BypassSandbox: true`) so YouTube downloading works without DNS errors.
+  > **Note for AI Agents:** Because the Vite server runs `bin/yt-dlp` to fetch YouTube audio streams (`/api/yt-load`), always run the dev server with network access enabled (`BypassSandbox: true`, `IsDaemon: true`) so YouTube downloading works without DNS/network errors.
 - **Run Native Desktop App (with Vite Hot-Reload):**
   ```bash
   npm --prefix /Users/samnewman/.gemini/antigravity/scratch/gurushake run desktop:dev
@@ -30,50 +30,54 @@
 
 ---
 
-## 3. What Was Completed (Steam Phase 1 + Performance & UI Overhaul)
+## 3. Core Architecture & File Map
 
-### A. Native Desktop & Steam Wrapper (`electron/`)
-- **[`electron/main.mjs`](./electron/main.mjs):**
-  - Standalone Electron Main Process with an embedded `127.0.0.1` HTTP server that serves production static assets (`dist/`) and the YouTube audio endpoints (`/api/yt-load`, `/api/yt-recent`, `/api/yt-audio`) without needing Vite's dev server in production.
-  - Platform-aware `yt-dlp` binary management and cache handling (`app.getPath('userData')` when packaged, `.cache/` in local dev).
-  - Chromium GPU & Steam Overlay flags (`ignore-gpu-blocklist`, `enable-gpu-rasterization`, `disable-renderer-backgrounding`, `disable-background-timer-throttling`).
-- **[`electron/preload.cjs`](./electron/preload.cjs):**
-  - Exposes `window.gurushakeDesktop` (`toggleFullscreen`, `toggleAlwaysOnTop`, `getWindowState`, `quitApp`, `onWindowStateChange`).
-- **[`src/lib/devicePerformance.ts`](./src/lib/devicePerformance.ts):**
-  - Added the **`ultra` ("Steam Desktop Ultra")** performance profile unlocking up to **`120,000` particles** (`35,000` default).
-  - Fixed mobile detection so narrow desktop windows (`<= 900px`) do not downgrade desktop GPUs to mobile particle limits.
-
-### B. Physics, Rendering & Bundle Size Optimizations
+### A. Wave Physics & GPU 3D Particle Engine
 - **[`src/lib/ChladniEngine.ts`](./src/lib/ChladniEngine.ts):**
-  - Replaced `8` per-particle `Math.sin`/`Math.cos` calls per frame (~20M trig calls/sec) with an L1-cache-resident `Float32Array` 1D trigonometric lookup table (`2048` samples, `32 KB`), cutting CPU physics frame time by ~10x.
+  - Implements the 2D Chladni standing wave equation $f(x, y) = \cos(n\pi x)\cos(m\pi y) - c\cos(m\pi x)\cos(n\pi y)$ ($c = 0.90$), the **3D Zero-Gravity Cubic Cavity acoustic standing wave** $F(x, y, z)$ with $(N, M, L)$ modes, and exact 2D & 3D analytical gradients using an L1-cache-resident `Float32Array` trigonometric lookup table (`2048` samples, stride `8`, `64 KB`).
+  - Implements `computeAutoModeL(n, m, frequency)` so every resonant frequency automatically drives a distinct 3D zero-gravity harmonic structure along the Z axis, plus `getWaveElevation(x, y, phase, mode, kRadial)` with 5 wave modes (`WavePropagationMode`):
+    1. `'static'` (**Static 3D**): Non-moving 3D wave topography where resonant peaks, troughs, and calm nodes remain stationary.
+    2. `'traveling'` (**Radial Ripple**): Outward traveling radial wave modulated by the Chladni harmonic envelope so nodes ($f = 0$) stay stationary.
+    3. `'standing'` (**Standing 3D**): Vertical harmonic oscillation within the $(N, M)$ modes.
+    4. `'directional'` (**Directional**): Planar sweeping wave train refracting through $(N, M)$.
+    5. `'interference'` (**Dual Source**): Twin coherent emitters interfering within the plate/cube modes.
 - **[`src/components/CymaticsPlate.tsx`](./src/components/CymaticsPlate.tsx):**
-  - Fixed Pause/Play tearing down the WebGLRenderer and resetting particles (`isPlayingRef` now freezes the exact cymatics pattern in place with zero lag).
-  - Properly disposes `softParticleTexture` and `pointsMaterial` on unmount.
-- **[`vite.config.ts`](./vite.config.ts) & [`package.json`](./package.json):**
-  - Split `three` (`vendor-three`) and React/UI (`vendor-ui`) into separate cacheable chunks, reducing the main app bundle from **`805.8 kB` to `100.6 kB` (`26.6 kB` gzipped)**.
-  - Excluded `node_modules` from `electron-builder` packaging, shrinking `GuruShake.app` resources from **`97.5 MB` to `2.7 MB`**.
-  - Cleaned up `/api/yt-load` error messages so network errors display a friendly notice instead of raw shell paths.
+  - Frameless, transparent-alpha WebGL visualizer blending seamlessly into the `#050505` stage.
+  - **Zero-G Hologram Cube (`viewMode === 'zero-g-cube'`)**: Connected 12-edge structural hologram frame + 8 corner node brackets + 6 translucent Fresnel/scanline glass containment walls (`HOLO_FRAME` & `HOLO_GLASS` GLSL shaders with live acoustic wall nodal imprints), zero-gravity levitating 3D cymatics particles + `96,000`-particle GPU 3D volumetric hologram mist, and unrestricted **360° all-angle spherical orbit** (top, underneath, sides, corners, zero gimbal lock).
+  - **150,000-Particle GPU 3D Wave Cloud (`GPU_WAVE_CLOUD_COUNT = 150000`)**: Uses custom GLSL Vertex & Fragment Shaders (`THREE.ShaderMaterial`) with static GPU buffers (Halton quasi-random distribution for square plates, Golden-Angle Fibonacci spiral for circular plates). Runs with **0 CPU per-particle loop overhead** per frame.
+  - **GPU-Accelerated Cymatics Sand Particles (`45,000`–`180,000` particles)**: CPU computes 2D $(x, y)$ nodal settling via the L1 LUT (uploading only 2 floats per particle), while the GPU Vertex Shader computes 3D wave height $z(x, y, t)$ and topographic elevation color (`Spectrum Topo`, `Cyber Neon`, `Thermal Heat`, `Particle Sync`).
+  - Interactive 3D orbit camera (drag to orbit, scroll to zoom) + 5 camera angle presets (`Iso 3D`, `Side`, `Overhead`, `Under`, `Front`) + 3D Cartesian coordinate axes $(X, Y, Z)$.
 
-### C. UI Decluttering, Color Rotation & Full Feature Unlock (`src/App.tsx`)
-- **Removed Subscription / Pro Paywall:**
-  - Completely removed `ProModal`, `PRO` badges, and feature locks—all users have immediate access to **360° Plate Rotation**, **4 Synthesis Timbres**, and the **3-Band Master Equalizer**.
-- **Color Rotation (`Rotate Colors`):**
-  - Added a **`NEXT`** button (steps through preset colors) and an **`AUTO`** toggle + **Cycle Speed slider (`0.2x`–`4.0x`)** inside **Visuals & Particles** that smoothly cycles particle hue across the full color spectrum at 60–120 FPS.
-- **Streamlined Sidebars & Zen Mode:**
-  - Removed 38+ card-header reorder arrows, drag grips, and `Expand • Collapse • Reset` micro-bars.
-  - **Left Sidebar (2 Cards):** **Resonant Frequency** (unified Frequency slider + `40 / 432 / 528 Hz` pills + Mic + `(N, M)` modes) and **Music & Media** (unified YouTube loader + local file dropzone + Recent Songs).
-  - **Right Sidebar (3 Cards):** **Visuals & Particles** (Color swatches + Rotate Colors + Particle Density + Beat Pulse), **Favorite Patterns** (inline preset naming compatible with Electron), and **Sound System**.
-  - Added a one-click **`ZEN`** button (`\`) in the bottom playback bar to hide/show both sidebars.
+### B. Interactive Wave & Node Graph
+- **[`src/components/DesmosWaveGraph.tsx`](./src/components/DesmosWaveGraph.tsx):**
+  - High-DPI 60 FPS interactive coordinate graph plotting:
+    - **Cyan Curve**: Live Moving or Static Wave $y(x)$ across the board ($x \in [-1, 1]$).
+    - **Purple Dashed**: Peak vibration range envelope for modes $(N, M)$.
+    - **Gold Dots (Calm Sand Nodes)**: Exact zero-crossings $(x_i, 0)$ where vibration is zero and sand collects.
+  - Supports both a compact sidebar view (in `Resonant Frequency`) and a **Full-Stage Large Graph View** (`viewMode === 'graph'`) with interactive cursor coordinates, acoustic wavelength ($\lambda$), wave cycle period ($\text{ms}$), clickable calm node chips, a `Static / Moving Wave` toggle, and an inline `Info` guide.
+
+### C. Audio Synthesis, Media & YouTube Engine
+- **[`src/lib/AudioEngine.ts`](./src/lib/AudioEngine.ts):**
+  - Web Audio API harmonic synthesizer (`warm`, `sine`, `triangle`, `sawtooth` timbres), 3-Band Master Equalizer (`Low 120 Hz`, `Mid 1 kHz`, `High 7 kHz`), master studio limiter, live microphone pitch detector, and audio/video file analyzer.
+- **[`src/lib/SongHistory.ts`](./src/lib/SongHistory.ts):**
+  - Persists the last 5 played YouTube tracks and local audio/video files (using IndexedDB + `localStorage`) for one-click replay.
+- **[`vite.config.ts`](./vite.config.ts) & [`electron/main.mjs`](./electron/main.mjs):**
+  - Provides `/api/yt-load`, `/api/yt-recent`, and `/api/yt-audio` endpoints powered by `bin/yt-dlp` with local `.cache/` audio caching.
+
+### D. Studio Menu System & Layout
+- **[`src/App.tsx`](./src/App.tsx) & [`src/styles/index.css`](./src/styles/index.css):**
+  - **Top Center Stage Bar**: Single clean view switcher (`2D Cymatics` • `3D + Sand` • `3D Wave` • `Zero-G Cube` • `Wave Graph`) + `Info` guide modal button.
+  - **Left Sidebar (`All` | `Frequency & Wave` | `Music & Media`)**: Resonant Frequency tuning (`Hz` input, Live Mic toggle, `40 / 432 / 528 Hz` presets, $(N, M)$ Pattern Mode sliders, embedded `DesmosWaveGraph`) and Music & Media loader (YouTube URL + local file dropzone + Recent Songs).
+  - **Right Sidebar (`3D Map` | `Visuals` | `Audio` | `Presets` | `All`)**:
+    - `3D Map`: Wave Travel Mode (`Static 3D`, `Radial Ripple`, `Standing 3D`, `Directional`, `Dual Source`), 3D Wave Height, Wave Speed, Topographic Map Palette, Particle Layers (`Wave Cloud`, `3D Axes`, `Contours`), and 3D Camera Angles.
+    - `Visuals`: Particle color swatches, Auto Color Rotation, Particle Density slider (`10k`–`180k`), and Beat Pulse.
+    - `Audio`: Master Volume, Mute, Tone Generator toggle, 4 Timbres, and 3-Band Master EQ.
+    - `Presets`: Save/Load favorite patterns (persisting both 2D and 3D wave settings).
+  - **Bottom Playback Bar**: `PAUSE/PLAY`, `RESET`, `CIRCLE/SQUARE`, `360°`, and `ZEN` (`\` hotkey).
 
 ---
 
-## 4. Next Steps (Steam Phase 2 & 3)
-1. **Desktop System Audio Loopback ("Listen to PC Audio"):**
-   - Capture desktop loopback audio in Electron so users can visualize Spotify, Apple Music, games, or DAW output directly without a microphone or YouTube link.
-2. **Full Gamepad / Steam Deck Controls:**
-   - Map analog sticks to Frequency & `(N, M)` modes, bumpers to preset/color cycling, and face buttons to Play/Pause, Reset, 360° Rotate, and Zen Mode.
-3. **Steam Build Review Polish:**
-   - Add an in-app **Quit to Desktop** button when running in fullscreen desktop mode.
-   - Add a custom GuruShake `.icns` / `.ico` app icon.
-4. **Steamworks SDK (`steamworks.js`):**
-   - Hook up Steam Overlay, Steam Cloud preset syncing, and Steam Achievements.
+## 4. Next Steps / Upcoming Roadmap
+1. **Desktop System Audio Loopback ("Listen to PC Audio")**
+2. **Full Gamepad / Steam Deck Controls**
+3. **Steam Build Polish & Steamworks SDK (`steamworks.js`)**
