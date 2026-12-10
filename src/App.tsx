@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle, Waves, Compass, Box, Eye, HelpCircle } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle, Waves, Compass, Box, Eye, HelpCircle, Search, ListPlus, ListMusic, SkipBack, SkipForward } from 'lucide-react'
 
 
 import { CymaticsPlate, type VisualizerViewMode, type TopoColorPalette, type CameraAnglePreset, type WaveProbePoint } from './components/CymaticsPlate'
@@ -8,6 +8,25 @@ import { computeAutoModeL, type WavePropagationMode } from './lib/ChladniEngine'
 import { WelcomePage } from './components/WelcomePage'
 import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
 import { detectDevicePerformance, type DevicePerformanceProfile } from './lib/devicePerformance'
+
+// A song from search results, a YouTube / YouTube Music playlist, or a Spotify link.
+// Spotify songs are matched to a YouTube upload (videoId filled in) right before they play.
+interface MusicTrack {
+  source: 'youtube' | 'spotify'
+  videoId?: string
+  spotifyUrl?: string
+  title: string
+  artist?: string
+  duration?: number
+  thumbnail?: string
+}
+
+const formatTrackTime = (sec?: number) => {
+  if (!sec || sec <= 0) return ''
+  const m = Math.floor(sec / 60)
+  const s = Math.round(sec % 60)
+  return `${m}:${s.toString().padStart(2, '0')}`
+}
 import {
   type SongHistoryItem,
   MAX_SONG_HISTORY,
@@ -145,6 +164,16 @@ function App() {
   const [youtubeVideoId, setYoutubeVideoId] = useState<string | null>(null)
   const [isYtLoading, setIsYtLoading] = useState<boolean>(false)
   const [ytError, setYtError] = useState<string | null>(null)
+  // Search results + play queue (YouTube, YouTube Music, Spotify links)
+  const [isLookingUp, setIsLookingUp] = useState(false)
+  const [lookupStatus, setLookupStatus] = useState<string | null>(null)
+  const [searchResults, setSearchResults] = useState<MusicTrack[] | null>(null)
+  const [searchQueryLabel, setSearchQueryLabel] = useState('')
+  const [queue, setQueue] = useState<MusicTrack[]>([])
+  const [queueIndex, setQueueIndex] = useState(-1)
+  const [queueTitle, setQueueTitle] = useState('')
+  const isQueuePlayingRef = useRef(false)
+  const onQueueTrackEndedRef = useRef<() => void>(() => {})
   const [isVideoMinimized, setIsVideoMinimized] = useState<boolean>(true)
   const [isRecentSongsCollapsed, setIsRecentSongsCollapsed] = useState<boolean>(() => {
     try {
@@ -905,12 +934,14 @@ function App() {
   }
 
   // YouTube URL Audio extraction & playback handler
-  const handleLoadYoutubeUrl = async (overrideUrl?: string) => {
+  const handleLoadYoutubeUrl = async (overrideUrl?: string, opts?: { fromQueue?: boolean }): Promise<boolean> => {
     const targetUrl = (overrideUrl || youtubeUrl).trim()
     if (!targetUrl) {
       setYtError('Please enter a YouTube video URL or ID')
-      return
+      return false
     }
+    // Only tracks started from the queue auto-advance when they finish
+    isQueuePlayingRef.current = Boolean(opts?.fromQueue)
 
     setYtError(null)
     setIsYtLoading(true)
@@ -975,6 +1006,7 @@ function App() {
         () => {
           setIsMediaPlaying(false)
           setDetectedMediaFreq(0)
+          if (isQueuePlayingRef.current) onQueueTrackEndedRef.current()
         }
       )
 
@@ -988,6 +1020,7 @@ function App() {
         setIsMediaPlaying(true)
         setYoutubeUrl('')
         setSongHistory((prev) => recordYoutubeSong(prev, data.videoId, data.title, data.duration))
+        return true
       } else {
         throw new Error('Could not initialize audio player')
       }
@@ -999,8 +1032,144 @@ function App() {
       } else {
         setYtError(msg || 'Failed to load YouTube video')
       }
+      return false
     } finally {
       setIsYtLoading(false)
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Music search, playlists & Spotify links
+  // ---------------------------------------------------------------------------
+  const musicApiFetch = async (path: string) => {
+    const isNative = window.location.protocol === 'capacitor:' || window.location.protocol === 'file:'
+    const apiBase = isNative ? 'http://localhost:5173' : ''
+    const res = await fetch(`${apiBase}${path}`)
+    const data = await res.json()
+    if (!data.success) throw new Error(data.error || 'Lookup failed')
+    return data
+  }
+
+  // Plays queue[index]; Spotify songs are matched to YouTube audio first.
+  // Unplayable songs are skipped so a playlist keeps going.
+  const playQueueAt = async (list: MusicTrack[], index: number): Promise<void> => {
+    if (index < 0 || index >= list.length) return
+    setQueueIndex(index)
+    const track = list[index]
+    let videoId = track.videoId
+
+    if (!videoId && track.source === 'spotify') {
+      setLookupStatus(`Finding “${track.title}” on YouTube…`)
+      setIsYtLoading(true)
+      try {
+        const data = await musicApiFetch(
+          `/api/music/match?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(track.artist || '')}&duration=${track.duration || 0}`
+        )
+        videoId = data.track.videoId as string
+        const matched = { ...track, videoId }
+        list = list.map((t, i) => (i === index ? matched : t))
+        setQueue(list)
+      } catch (err) {
+        setYtError((err as Error).message || `Could not find “${track.title}”`)
+      } finally {
+        setLookupStatus(null)
+      }
+    }
+
+    const ok = videoId ? await handleLoadYoutubeUrl(`https://www.youtube.com/watch?v=${videoId}`, { fromQueue: true }) : false
+    if (!ok && index < list.length - 1) {
+      setTimeout(() => void playQueueAt(list, index + 1), 1200)
+    }
+  }
+
+  // Keep the end-of-track handler pointed at the latest queue state
+  onQueueTrackEndedRef.current = () => {
+    if (queueIndex >= 0 && queueIndex < queue.length - 1) {
+      void playQueueAt(queue, queueIndex + 1)
+    }
+  }
+
+  const startQueue = (items: MusicTrack[], title: string) => {
+    setQueue(items)
+    setQueueTitle(title)
+    setSearchResults(null)
+    setYoutubeUrl('')
+    void playQueueAt(items, 0)
+  }
+
+  const handlePlaySearchResult = (track: MusicTrack) => {
+    // Play now: slot it in right after the current song so the rest of the queue continues afterwards
+    const insertAt = queueIndex >= 0 ? queueIndex + 1 : queue.length
+    const next = [...queue.slice(0, insertAt), track, ...queue.slice(insertAt)]
+    if (!queueTitle) setQueueTitle('Up Next')
+    setQueue(next)
+    setSearchResults(null)
+    void playQueueAt(next, insertAt)
+  }
+
+  const handleAddToQueue = (track: MusicTrack) => {
+    const next = [...queue, track]
+    setQueue(next)
+    if (!queueTitle) setQueueTitle('Up Next')
+    // Start right away only if the queue was empty, or it had already played to the end
+    const queueFinished = queueIndex === queue.length - 1 && !isMediaPlaying && !isYtLoading && !isLookingUp
+    if (queue.length === 0 || queueFinished) void playQueueAt(next, next.length - 1)
+  }
+
+  const handleClearQueue = () => {
+    setQueue([])
+    setQueueIndex(-1)
+    setQueueTitle('')
+    isQueuePlayingRef.current = false
+  }
+
+  const handleRemoveFromQueue = (index: number) => {
+    const next = queue.filter((_, i) => i !== index)
+    setQueue(next)
+    if (index < queueIndex) setQueueIndex(queueIndex - 1)
+    else if (index === queueIndex) setQueueIndex(-1)
+    if (!next.length) handleClearQueue()
+  }
+
+  // One box for everything: song names, YouTube / YouTube Music links & playlists, Spotify links
+  const handleMusicInputSubmit = async () => {
+    const text = youtubeUrl.trim()
+    if (!text) {
+      setYtError('Type a song name or paste a YouTube, YouTube Music or Spotify link')
+      return
+    }
+    setYtError(null)
+
+    const isPlainYouTubeVideo =
+      /(youtube\.com|youtu\.be)\//i.test(text) && !/\/playlist|\/browse\//i.test(text) && !/spotify\.com/i.test(text)
+    if (isPlainYouTubeVideo) {
+      await handleLoadYoutubeUrl(text)
+      return
+    }
+
+    setIsLookingUp(true)
+    setLookupStatus(/spotify\.com/i.test(text) ? 'Reading Spotify link…' : /^https?:/i.test(text) ? 'Loading playlist…' : `Searching “${text}”…`)
+    try {
+      const data = await musicApiFetch(`/api/music/lookup?q=${encodeURIComponent(text)}`)
+      if (data.kind === 'search') {
+        setSearchResults(data.results as MusicTrack[])
+        setSearchQueryLabel(data.query)
+        if (!data.results.length) setYtError(`No results for “${data.query}”`)
+      } else if (data.kind === 'queue') {
+        startQueue(data.items as MusicTrack[], data.title)
+      } else if (data.kind === 'track' && data.track?.videoId) {
+        await handleLoadYoutubeUrl(`https://www.youtube.com/watch?v=${data.track.videoId}`)
+      }
+    } catch (err) {
+      const msg = (err as Error).message || ''
+      setYtError(
+        msg.includes('Failed to fetch') || msg.includes('Load failed')
+          ? "Could not reach GuruShake's music server. Make sure 'npm run dev' or the desktop app is running."
+          : msg || 'Lookup failed'
+      )
+    } finally {
+      setIsLookingUp(false)
+      setLookupStatus(null)
     }
   }
 
@@ -1546,44 +1715,143 @@ function App() {
                 <form 
                   onSubmit={(e) => {
                     e.preventDefault()
-                    handleLoadYoutubeUrl()
+                    void handleMusicInputSubmit()
                   }}
                   className="yt-input-row"
                 >
                   <input
                     type="text"
-                    placeholder="Paste YouTube URL..."
+                    placeholder="Search a song, or paste a YouTube / Spotify link"
+                    title="Song name, YouTube or YouTube Music link / playlist / album, or Spotify track / album / playlist link"
                     value={youtubeUrl}
                     onChange={(e) => {
                       setYoutubeUrl(e.target.value)
                       if (ytError) setYtError(null)
                     }}
                     className="yt-input"
-                    disabled={isYtLoading}
+                    disabled={isYtLoading || isLookingUp}
                   />
                   <button 
                     type="submit" 
                     className="yt-load-btn"
-                    disabled={isYtLoading || !youtubeUrl.trim()}
+                    disabled={isYtLoading || isLookingUp || !youtubeUrl.trim()}
                   >
-                    {isYtLoading ? (
-                      <>
-                        <RefreshCw size={13} className="animate-spin" />
-                        <span>LOAD</span>
-                      </>
+                    {isYtLoading || isLookingUp ? (
+                      <RefreshCw size={13} className="animate-spin" />
+                    ) : /^https?:|\.com\/|youtu\.be/i.test(youtubeUrl.trim()) || !youtubeUrl.trim() ? (
+                      <Play size={13} />
                     ) : (
-                      <>
-                        <Play size={13} />
-                        <span>LOAD</span>
-                      </>
+                      <Search size={13} />
                     )}
+                    <span>{/^https?:|\.com\/|youtu\.be/i.test(youtubeUrl.trim()) || !youtubeUrl.trim() ? 'LOAD' : 'FIND'}</span>
                   </button>
                 </form>
 
-                {isYtLoading && (
+                <div className="music-source-hint">
+                  <span>YouTube</span>
+                  <span>YouTube Music</span>
+                  <span>Spotify links</span>
+                </div>
+
+                {(isYtLoading || isLookingUp) && (
                   <div className="yt-status-msg yt-status-loading">
                     <RefreshCw size={12} className="animate-spin" />
-                    <span>Extracting & loading YouTube audio...</span>
+                    <span>{lookupStatus || 'Loading audio…'}</span>
+                  </div>
+                )}
+
+                {/* Search results */}
+                {searchResults && searchResults.length > 0 && (
+                  <div className="music-list music-search-results">
+                    <div className="music-list-header">
+                      <span className="music-list-title">
+                        <Search size={11} /> Results for “{searchQueryLabel}”
+                      </span>
+                      <button type="button" className="music-list-close" onClick={() => setSearchResults(null)} title="Close results">
+                        <X size={12} />
+                      </button>
+                    </div>
+                    {searchResults.map((track) => (
+                      <div key={track.videoId} className="music-row">
+                        {track.thumbnail && <img className="music-row-thumb" src={track.thumbnail} alt="" loading="lazy" />}
+                        <div className="music-row-text">
+                          <span className="music-row-title" title={track.title}>{track.title}</span>
+                          <span className="music-row-sub">
+                            {track.artist}
+                            {track.duration ? ` · ${formatTrackTime(track.duration)}` : ''}
+                          </span>
+                        </div>
+                        <button type="button" className="music-row-btn primary" onClick={() => handlePlaySearchResult(track)} title="Play now">
+                          <Play size={12} />
+                        </button>
+                        <button type="button" className="music-row-btn" onClick={() => handleAddToQueue(track)} title="Add to queue">
+                          <ListPlus size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Play queue (playlists, albums, Spotify links, queued search results) */}
+                {queue.length > 0 && (
+                  <div className="music-list music-queue">
+                    <div className="music-list-header">
+                      <span className="music-list-title" title={queueTitle}>
+                        <ListMusic size={11} /> {queueTitle || 'Up Next'} · {queue.length}
+                      </span>
+                      <div className="music-list-actions">
+                        <button
+                          type="button"
+                          className="music-list-close"
+                          onClick={() => void playQueueAt(queue, Math.max(0, queueIndex - 1))}
+                          disabled={queueIndex <= 0 || isYtLoading}
+                          title="Previous song"
+                        >
+                          <SkipBack size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="music-list-close"
+                          onClick={() => void playQueueAt(queue, queueIndex + 1)}
+                          disabled={queueIndex >= queue.length - 1 || isYtLoading}
+                          title="Next song"
+                        >
+                          <SkipForward size={12} />
+                        </button>
+                        <button type="button" className="music-list-close" onClick={handleClearQueue} title="Clear queue">
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="music-queue-scroll">
+                      {queue.map((track, i) => (
+                        <div
+                          key={`${track.videoId || track.spotifyUrl}-${i}`}
+                          className={`music-row ${i === queueIndex ? 'is-current' : ''}`}
+                          onDoubleClick={() => void playQueueAt(queue, i)}
+                        >
+                          <span className="music-row-index">{i === queueIndex ? <Volume2 size={11} /> : i + 1}</span>
+                          <div className="music-row-text">
+                            <span className="music-row-title" title={track.title}>{track.title}</span>
+                            <span className="music-row-sub">
+                              {track.artist}
+                              {track.duration ? ` · ${formatTrackTime(track.duration)}` : ''}
+                              {track.source === 'spotify' ? ' · Spotify' : ''}
+                            </span>
+                          </div>
+                          {i !== queueIndex && (
+                            <>
+                              <button type="button" className="music-row-btn" onClick={() => void playQueueAt(queue, i)} title="Play this song">
+                                <Play size={11} />
+                              </button>
+                              <button type="button" className="music-row-btn" onClick={() => handleRemoveFromQueue(i)} title="Remove from queue">
+                                <X size={11} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 

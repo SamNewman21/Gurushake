@@ -4,6 +4,8 @@ import { execFile } from 'node:child_process'
 import path from 'node:path'
 import fs from 'node:fs'
 import { promisify } from 'node:util'
+// @ts-expect-error -- plain JS module shared with the Electron desktop server
+import { handleMusicApi, ytDlpEnv } from './electron/musicLookup.mjs'
 
 const execFileAsync = promisify(execFile)
 
@@ -95,7 +97,6 @@ function youtubeProxyPlugin(): Plugin {
           if (!existingAudio || !fs.existsSync(metaFile)) {
             console.log(`[YouTube Server] Fetching YouTube audio for ${videoId}...`)
             const { stdout } = await execFileAsync(ytDlpPath, [
-              '--no-check-certificate',
               '--no-warnings',
               '--no-simulate',
               '--no-playlist',
@@ -106,7 +107,7 @@ function youtubeProxyPlugin(): Plugin {
               '-o',
               path.join(cacheDir, '%(id)s.%(ext)s'),
               `https://www.youtube.com/watch?v=${videoId}`
-            ])
+            ], { env: ytDlpEnv() })
 
             const parts = stdout.trim().split('###')
             if (parts[0]) title = parts[0]
@@ -145,6 +146,17 @@ function youtubeProxyPlugin(): Plugin {
           res.setHeader('Access-Control-Allow-Origin', '*')
           res.end(JSON.stringify({ success: false, error: cleanError }))
         }
+      })
+
+      // 1a. Endpoints: GET /api/music/lookup?q=  |  /api/music/match?title=&artist=&duration=
+      // Search, YouTube / YouTube Music playlists, and Spotify links (matched to YouTube audio)
+      server.middlewares.use('/api/music', async (req, res) => {
+        const parsedUrl = new URL(req.url || '', 'http://localhost')
+        await ensureDirsAndBinary()
+        const { status, body } = await handleMusicApi(`/api/music${parsedUrl.pathname}`, parsedUrl.searchParams, ytDlpPath)
+        res.statusCode = status
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify(body))
       })
 
       // 1b. Endpoint: GET /api/yt-recent (returns up to last 5 cached YouTube tracks)

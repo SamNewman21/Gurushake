@@ -5017,3 +5017,186 @@ input[type="range"]:hover::-webkit-slider-thumb {
     gap: 0.24rem;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Music search results & play queue (YouTube, YouTube Music, Spotify links)
+--------------------------------------------------------------------------- */
+.music-source-hint {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.music-source-hint span {
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.5);
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.music-list {
+  margin-top: 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  overflow: hidden;
+}
+
+.music-queue {
+  border-color: rgba(0, 243, 255, 0.25);
+}
+
+.music-list-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.45rem 0.55rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.music-list-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(230, 250, 255, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-list-actions {
+  display: flex;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+.music-list-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: none;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+}
+
+.music-list-close:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.music-list-close:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.music-queue-scroll {
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+.music-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.music-row:last-child {
+  border-bottom: none;
+}
+
+.music-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.music-row.is-current {
+  background: rgba(0, 243, 255, 0.08);
+}
+
+.music-row.is-current .music-row-title,
+.music-row.is-current .music-row-index {
+  color: #00f3ff;
+}
+
+.music-row-thumb {
+  width: 44px;
+  height: 25px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+  background: #111;
+}
+
+.music-row-index {
+  width: 18px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.music-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.music-row-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #f2f6f8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-row-sub {
+  font-size: 0.62rem;
+  color: rgba(255, 255, 255, 0.45);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-row-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+}
+
+.music-row-btn:hover {
+  border-color: rgba(0, 243, 255, 0.6);
+  color: #00f3ff;
+}
+
+.music-row-btn.primary {
+  border-color: rgba(0, 243, 255, 0.45);
+  color: #00f3ff;
+  background: rgba(0, 243, 255, 0.08);
+}
