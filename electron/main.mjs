@@ -18,13 +18,13 @@ app.commandLine.appendSwitch('disable-renderer-backgrounding')
 app.commandLine.appendSwitch('disable-background-timer-throttling')
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
-// "Listen to Mac Audio": Chromium's macOS system-audio loopback for screen share is behind
-// feature flags. Catap (Core Audio taps, macOS 14.2+) needs only the "System Audio Recording"
-// permission; the ScreenCaptureKit path covers older macOS versions.
+// "Listen to Mac Audio": enable Chromium's macOS system-audio loopback for screen share.
+// On current macOS this uses Core Audio process taps, which need the user to allow the app under
+// Privacy & Security -> Screen & System Audio Recording -> "System Audio Recording Only".
 if (process.platform === 'darwin') {
   app.commandLine.appendSwitch(
     'enable-features',
-    'MacLoopbackAudioForScreenShare,MacCatapLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride'
+    'MacLoopbackAudioForScreenShare,MacCatapSystemAudioLoopbackCapture'
   )
 }
 

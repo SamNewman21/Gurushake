@@ -720,7 +720,7 @@ function App() {
     } else if (isDesktopApp) {
       setSystemListenError(
         window.gurushakeDesktop?.platform === 'darwin'
-          ? 'GuruShake needs permission to hear your Mac. Turn it on under Privacy & Security → Screen & System Audio Recording, then restart GuruShake.'
+          ? 'GuruShake needs permission to hear your Mac. In Privacy & Security → Screen & System Audio Recording, add GuruShake under “System Audio Recording Only”, then restart GuruShake.'
           : 'Could not capture system audio. Check your audio permissions and try again.'
       )
     } else {
