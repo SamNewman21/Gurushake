@@ -238,90 +238,53 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: 0.5rem;
+  padding: 0.25rem 0;
   container-type: size;
   transition: all 0.3s ease;
 }
 
 .center-stage.with-video {
   justify-content: flex-start;
-  padding-top: 0.5rem;
-  overflow-y: auto;
-  gap: 0.85rem;
+  padding-top: 0.25rem;
+  overflow-y: hidden;
+  gap: 0.35rem;
 }
 
-.center-stage.with-video .plate-wrapper {
-  --scale: var(--plate-scale, 1);
-  --max-stage-fit: min(calc(100cqh - 21.5rem), calc(100cqw - 1.5rem));
-  --plate-size: min(calc(var(--max-stage-fit) * 0.8 * var(--scale)), var(--max-stage-fit));
-
-  width: var(--plate-size);
-  height: var(--plate-size);
-  max-width: var(--max-stage-fit);
-  max-height: var(--max-stage-fit);
-  margin: 0 auto;
-  flex-shrink: 0;
-}
-
-.center-stage.with-video.video-minimized {
-  gap: 0.4rem;
-  padding-top: 0.35rem;
-}
-
-.center-stage.with-video.video-minimized .plate-wrapper {
-  --scale: var(--plate-scale, 1);
-  --max-stage-fit: min(calc(100cqh - 6.8rem), calc(100cqw - 1.5rem));
-  --plate-size: min(calc(var(--max-stage-fit) * 0.8 * var(--scale)), var(--max-stage-fit));
-
-  width: var(--plate-size);
-  height: var(--plate-size);
-  max-width: var(--max-stage-fit);
-  max-height: var(--max-stage-fit);
-  margin: 0 auto;
-  flex-shrink: 0;
-}
-
+.center-stage.with-video .plate-wrapper,
+.center-stage.with-video.video-minimized .plate-wrapper,
 .plate-wrapper {
-  --scale: var(--plate-scale, 1);
-  /* Smoothly scales from 50% (0.4 * max) through 100% default (0.8 * max) up to 125% (1.0 * max) */
-  --max-stage-fit: min(calc(100cqh - 4rem), calc(100cqw - 1.5rem));
-  --plate-size: min(calc(var(--max-stage-fit) * 0.8 * var(--scale)), var(--max-stage-fit));
-
-  width: var(--plate-size);
-  height: var(--plate-size);
-  max-width: var(--max-stage-fit);
-  max-height: var(--max-stage-fit);
-  aspect-ratio: 1 / 1;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
   position: relative;
-  margin: auto;
-  border-radius: 24px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 
-    0 25px 60px -12px rgba(0, 0, 0, 0.95),
-    0 0 50px rgba(0, 243, 255, 0.08);
-  background: #09090d;
+  margin: 0 auto;
+  border-radius: 0;
+  overflow: visible;
+  border: none;
+  box-shadow: none;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  transition: width 0.18s cubic-bezier(0.16, 1, 0.3, 1), height 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .plate-wrapper.shape-circle {
-  border-radius: 50%;
+  border-radius: 0;
   overflow: visible;
 }
 
 .plate-wrapper.shape-circle .plate-canvas-container,
 .plate-wrapper.shape-circle .center-stage-drag-overlay {
-  border-radius: 50%;
-  overflow: hidden;
+  border-radius: 0;
+  overflow: visible;
 }
 
 .plate-wrapper.is-scaling {
@@ -433,6 +396,16 @@ body {
   margin-top: 0.35rem;
 }
 
+.size-presets-row.five-cols {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.28rem;
+}
+
+.size-presets-row.five-cols .preset-pill-btn {
+  font-size: 0.63rem;
+  padding: 0.34rem 0.14rem;
+}
+
 .preset-pill-btn {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -482,8 +455,13 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.65rem;
-  margin-top: 1rem;
+  flex-wrap: nowrap;
+  gap: 0.45rem;
+  width: 100%;
+  max-width: 100%;
+  padding: 0.25rem 0.35rem 0.15rem;
+  margin-top: 0.2rem;
+  flex-shrink: 0;
   z-index: 30;
   pointer-events: auto;
   user-select: none;
@@ -493,13 +471,17 @@ body {
 .pattern-bar-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.52rem 1.15rem;
+  justify-content: center;
+  gap: 0.36rem;
+  padding: 0.44rem 0.85rem;
   border-radius: 9999px;
-  font-size: 0.74rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
   cursor: pointer;
   background: rgba(22, 22, 30, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -525,8 +507,8 @@ body {
 .pattern-bar-btn.play-btn {
   width: auto;
   height: auto;
-  flex: 0 0 auto;
-  padding: 0.52rem 1.15rem;
+  flex: 0 1 auto;
+  padding: 0.44rem 0.9rem;
   border-radius: 9999px;
   background: rgba(34, 197, 94, 0.15);
   border: 1px solid rgba(34, 197, 94, 0.45);
@@ -549,8 +531,8 @@ body {
 .pattern-bar-btn.reset-btn {
   width: auto;
   height: auto;
-  flex: 0 0 auto;
-  padding: 0.52rem 1.15rem;
+  flex: 0 1 auto;
+  padding: 0.44rem 0.85rem;
   border-radius: 9999px;
 }
 
@@ -4027,3 +4009,1011 @@ input[type="range"]:hover::-webkit-slider-thumb {
 }
 
 
+/* =========================================================================
+   IMPROVED STUDIO MENU SYSTEM & 3D FREQUENCY WAVE MAP STYLES
+   ========================================================================= */
+
+.studio-menu-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+  padding: 0.22rem;
+  background: rgba(8, 10, 16, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 11px;
+}
+
+.studio-menu-tabs.right-tabs {
+  grid-template-columns: repeat(5, 1fr);
+  margin-top: 0.45rem;
+}
+
+.studio-menu-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  padding: 0.36rem 0.25rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+}
+
+.studio-menu-tab-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.studio-menu-tab-btn.active {
+  background: rgba(0, 243, 255, 0.16);
+  border-color: rgba(0, 243, 255, 0.45);
+  color: #00f3ff;
+  box-shadow: 0 2px 10px rgba(0, 243, 255, 0.18);
+}
+
+/* 3D Wave & Topo Map Card Controls */
+.wave-3d-card {
+  border-color: rgba(0, 243, 255, 0.22) !important;
+  box-shadow: 0 4px 20px rgba(0, 243, 255, 0.06);
+}
+
+.view-mode-pills-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.38rem;
+}
+
+.view-mode-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.12rem;
+  padding: 0.45rem 0.3rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.view-mode-pill:hover {
+  background: rgba(0, 243, 255, 0.09);
+  border-color: rgba(0, 243, 255, 0.3);
+  color: #ffffff;
+}
+
+.view-mode-pill.active {
+  background: linear-gradient(135deg, rgba(0, 243, 255, 0.2), rgba(168, 85, 247, 0.18));
+  border-color: #00f3ff;
+  color: #00f3ff;
+  box-shadow: 0 0 14px rgba(0, 243, 255, 0.24);
+}
+
+.view-mode-pill-title {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.view-mode-pill-sub {
+  font-size: 0.54rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.view-mode-pill.active .view-mode-pill-sub {
+  color: #e2e8f0;
+}
+
+.wave-prop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.38rem;
+  margin-top: 0.35rem;
+}
+
+.topo-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.38rem;
+  margin-top: 0.35rem;
+}
+
+.topo-palette-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.42rem 0.5rem;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  text-align: left;
+}
+
+.topo-palette-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.topo-palette-btn.active {
+  background: rgba(0, 243, 255, 0.13);
+  border-color: #00f3ff;
+  box-shadow: 0 0 12px rgba(0, 243, 255, 0.2);
+}
+
+.topo-palette-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  display: block;
+}
+
+.topo-palette-label {
+  font-size: 0.63rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.layer-toggles-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.38rem;
+}
+
+.layer-toggles-row.four-cols {
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.32rem;
+}
+
+/* Live Traveling Wave Profile & Telemetry Strip inside Frequency Card */
+.wave-telemetry-card {
+  margin-top: 0.6rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 12px;
+  background: rgba(6, 10, 18, 0.72);
+  border: 1px solid rgba(0, 243, 255, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.wave-telemetry-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wave-telemetry-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  letter-spacing: 0.02em;
+}
+
+.wave-telemetry-badge {
+  font-size: 0.6rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: #00f3ff;
+  background: rgba(0, 243, 255, 0.12);
+  border: 1px solid rgba(0, 243, 255, 0.28);
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+}
+
+.wave-oscilloscope-box {
+  width: 100%;
+  height: 40px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.wave-oscilloscope-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.wave-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  padding-top: 0.15rem;
+}
+
+.wave-telemetry-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 7px;
+  padding: 0.28rem 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.telemetry-label {
+  font-size: 0.54rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.telemetry-val {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.telemetry-mode-pill {
+  background: rgba(0, 243, 255, 0.14);
+  border: 1px solid rgba(0, 243, 255, 0.4);
+  color: #00f3ff;
+  border-radius: 5px;
+  padding: 0.1rem 0.3rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.telemetry-mode-pill:hover {
+  background: rgba(0, 243, 255, 0.25);
+  color: #ffffff;
+}
+
+/* Top-of-Stage Single View Mode Switcher */
+.plate-hud-top-bar {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-bottom: 0.15rem;
+  pointer-events: auto;
+}
+
+.plate-dimension-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.24rem;
+  border-radius: 999px;
+  background: rgba(10, 12, 20, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+
+.plate-dim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.32rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  white-space: nowrap;
+}
+
+.plate-dim-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.plate-dim-btn.active {
+  background: rgba(0, 243, 255, 0.18);
+  border-color: rgba(0, 243, 255, 0.55);
+  color: #00f3ff;
+  box-shadow: 0 0 14px rgba(0, 243, 255, 0.25);
+}
+
+.plate-hud-bottom-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  right: 14px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.plate-wrapper.shape-circle .plate-hud-bottom-bar {
+  bottom: 18px;
+  justify-content: center;
+}
+
+.plate-camera-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.22rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(10, 12, 20, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  pointer-events: auto;
+}
+
+.hud-micro-label {
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 0.15rem;
+}
+
+.plate-cam-btn {
+  padding: 0.2rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.6rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.plate-cam-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.plate-cam-btn.active {
+  background: rgba(0, 243, 255, 0.18);
+  border-color: rgba(0, 243, 255, 0.45);
+  color: #00f3ff;
+}
+
+.plate-topo-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.24rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(10, 12, 20, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  pointer-events: auto;
+}
+
+.topo-legend-label {
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: #94a3b8;
+  letter-spacing: 0.02em;
+}
+
+.topo-legend-gradient {
+  width: 58px;
+  height: 6px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+/* =========================================================================
+   DESMOS-STYLE INTERACTIVE WAVE & COORDINATE GRAPH STYLES
+   ========================================================================= */
+
+.desmos-graph-widget {
+  margin-top: 0.65rem;
+  padding: 0.6rem;
+  border-radius: 13px;
+  background: rgba(8, 11, 18, 0.88);
+  border: 1px solid rgba(0, 243, 255, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+
+.desmos-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.desmos-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: #f1f5f9;
+  letter-spacing: 0.02em;
+}
+
+.desmos-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.desmos-expand-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.desmos-expand-btn:hover {
+  background: rgba(0, 243, 255, 0.18);
+  border-color: #00f3ff;
+  color: #00f3ff;
+}
+
+/* Desmos Equation List Rows */
+.desmos-equations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.desmos-eq-row {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.26rem 0.45rem;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+  width: 100%;
+  overflow: hidden;
+}
+
+.desmos-eq-row:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.desmos-eq-row.muted {
+  opacity: 0.42;
+}
+
+.desmos-eq-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.desmos-eq-dot.cyan {
+  background: #00f3ff;
+  box-shadow: 0 0 6px #00f3ff;
+}
+
+.desmos-eq-dot.purple {
+  background: #a855f7;
+  box-shadow: 0 0 6px #a855f7;
+}
+
+.desmos-eq-dot.gold {
+  background: #fbbf24;
+  box-shadow: 0 0 6px #fbbf24;
+}
+
+.desmos-eq-formula {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Desmos Graph Canvas */
+.desmos-canvas-wrapper {
+  width: 100%;
+  height: 128px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: #070910;
+  position: relative;
+}
+
+.desmos-canvas-wrapper.tall {
+  height: 290px;
+}
+
+.desmos-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+/* Slice y0 Row */
+.desmos-slice-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.1rem 0.15rem;
+}
+
+.desmos-slice-label {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  color: #94a3b8;
+  white-space: nowrap;
+  min-width: 72px;
+}
+
+.desmos-slice-slider {
+  flex: 1;
+  height: 4px;
+}
+
+.desmos-zero-btn {
+  padding: 0.14rem 0.38rem;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.desmos-zero-btn:hover {
+  border-color: #00f3ff;
+  color: #00f3ff;
+}
+
+/* Live Coordinate Readout Bar */
+.desmos-coords-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.32rem;
+}
+
+.desmos-coord-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  padding: 0.26rem 0.38rem;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.coord-k {
+  font-size: 0.52rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.coord-v {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Expanded Full Desmos Inspector Modal */
+.desmos-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(4, 6, 12, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.desmos-modal-card {
+  width: 100%;
+  max-width: 760px;
+}
+
+.desmos-graph-widget.is-expanded-modal {
+  margin-top: 0;
+  padding: 1.15rem;
+  border-radius: 18px;
+  background: rgba(10, 14, 24, 0.96);
+  border: 1px solid rgba(0, 243, 255, 0.4);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85), 0 0 32px rgba(0, 243, 255, 0.15);
+  gap: 0.65rem;
+}
+
+.desmos-graph-widget.is-expanded-modal .desmos-eq-formula {
+  font-size: 0.72rem;
+}
+
+.desmos-expanded-footer {
+  padding-top: 0.35rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.desmos-roots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.desmos-roots-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+}
+
+.desmos-root-chip {
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  color: #fbbf24;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.desmos-root-chip:hover {
+  background: rgba(251, 191, 36, 0.24);
+  color: #ffffff;
+}
+
+/* Stage Top Live Coordinate Readout Pill */
+.plate-hud-top-bar {
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.stage-probe-readout {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.88);
+  border: 1px solid rgba(0, 243, 255, 0.45);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+
+.probe-coord-tag {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #00f3ff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* =========================================================================
+   WAVE GRAPH LEGEND, INFO GUIDE & BOARD SUMMARY MODAL STYLES
+   ========================================================================= */
+
+.desmos-info-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.18rem 0.48rem;
+  border-radius: 6px;
+  background: rgba(0, 243, 255, 0.1);
+  border: 1px solid rgba(0, 243, 255, 0.3);
+  color: #00f3ff;
+  font-size: 0.58rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.desmos-info-btn:hover,
+.desmos-info-btn.active {
+  background: rgba(0, 243, 255, 0.22);
+  border-color: #00f3ff;
+  color: #ffffff;
+}
+
+.desmos-info-guide {
+  padding: 0.5rem 0.6rem;
+  border-radius: 9px;
+  background: rgba(14, 20, 34, 0.95);
+  border: 1px solid rgba(0, 243, 255, 0.32);
+  font-size: 0.62rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.desmos-info-guide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 800;
+  color: #ffffff;
+  margin-bottom: 0.3rem;
+  font-size: 0.64rem;
+}
+
+.desmos-info-close {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+}
+
+.desmos-info-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0;
+  margin: 0;
+}
+
+.desmos-legend-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.3rem;
+}
+
+.desmos-legend-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.3rem;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #e2e8f0;
+  font-size: 0.58rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.desmos-legend-pill:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.desmos-legend-pill.muted {
+  opacity: 0.38;
+}
+
+.desmos-readable-formula {
+  padding: 0.26rem 0.45rem;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  text-align: center;
+}
+
+.desmos-readable-formula code {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+/* Stage Top Info Button & Board Summary Modal */
+.board-info-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.34rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.85);
+  border: 1px solid rgba(0, 243, 255, 0.35);
+  color: #00f3ff;
+  font-size: 0.64rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.board-info-pill-btn:hover,
+.board-info-pill-btn.active {
+  background: rgba(0, 243, 255, 0.2);
+  border-color: #00f3ff;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(0, 243, 255, 0.3);
+}
+
+.board-info-modal-card {
+  width: 100%;
+  max-width: 680px;
+  padding: 1.25rem;
+  border-radius: 18px;
+  background: rgba(10, 14, 24, 0.96);
+  border: 1px solid rgba(0, 243, 255, 0.4);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88), 0 0 32px rgba(0, 243, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.board-info-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.board-info-modal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.board-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .board-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.board-info-item {
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.board-info-item h4 {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #00f3ff;
+  margin: 0;
+}
+
+.board-info-item p {
+  font-size: 0.66rem;
+  line-height: 1.5;
+  color: #cbd5e1;
+  margin: 0;
+}
+
+/* =========================================================================
+   FULL-STAGE LARGE WAVE & NODE GRAPH MODE STYLES
+   ========================================================================= */
+
+.full-stage-graph-container {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.5rem;
+}
+
+.desmos-graph-widget.is-full-stage {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  margin-top: 0;
+  padding: 1rem 1.15rem;
+  border-radius: 18px;
+  background: rgba(8, 11, 18, 0.94);
+  border: 1px solid rgba(0, 243, 255, 0.32);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.desmos-graph-widget.is-full-stage .desmos-title-group {
+  font-size: 0.82rem;
+}
+
+.desmos-canvas-wrapper.full-stage-canvas {
+  flex: 1;
+  min-height: 180px;
+  height: auto;
+  border-radius: 12px;
+}
+
+.desmos-coords-bar.full-stage-stats {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+}
+
+.desmos-root-chip.active {
+  background: rgba(251, 191, 36, 0.28);
+  border-color: #fbbf24;
+  color: #ffffff;
+}
+
+/* Ensure top bar never wraps or crowds */
+.plate-hud-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 0.36rem;
+  width: 100%;
+  max-width: 100%;
+  padding: 0 0.25rem;
+}
+
+.plate-dim-btn {
+  padding: 0.28rem 0.56rem;
+  font-size: 0.6rem;
+}
+
+@media (max-width: 1320px) {
+  .plate-dim-btn {
+    padding: 0.26rem 0.44rem;
+    font-size: 0.56rem;
+    gap: 0.24rem;
+  }
+}

@@ -64,7 +64,50 @@ export class AudioEngine {
   private mediaAnimFrameId: number | null = null;
   private mediaObjectUrl: string | null = null;
 
+  // Reusable spectrum buffer for visualizer audio levels (avoids per-frame allocation)
+  private levelBins: Uint8Array<ArrayBuffer> | null = null;
+
   constructor() {}
+
+  /**
+   * Live loudness of the active audio source (media file / YouTube, tab audio, or mic),
+   * split into bass / mid / high bands, each normalized to roughly [0, 1].
+   * Returns null when no analysed source is active (e.g. tone generator only).
+   */
+  public getAudioLevels(): { bass: number; mid: number; high: number; energy: number } | null {
+    let analyser: AnalyserNode | null = null;
+    if (this.isMediaActive && this.mediaAnalyserNode && this.mediaElement && !this.mediaElement.paused) {
+      analyser = this.mediaAnalyserNode;
+    } else if (this.isTabAudioActive && this.tabAnalyserNode) {
+      analyser = this.tabAnalyserNode;
+    } else if (this.isMicActive && this.analyserNode) {
+      analyser = this.analyserNode;
+    }
+    if (!analyser || !this.ctx) return null;
+
+    const binCount = analyser.frequencyBinCount;
+    if (!this.levelBins || this.levelBins.length !== binCount) {
+      this.levelBins = new Uint8Array(binCount);
+    }
+    const bins = this.levelBins;
+    analyser.getByteFrequencyData(bins);
+
+    const hzPerBin = this.ctx.sampleRate / analyser.fftSize;
+    const band = (lo: number, hi: number) => {
+      const start = Math.max(1, Math.floor(lo / hzPerBin));
+      const end = Math.min(binCount - 1, Math.ceil(hi / hzPerBin));
+      if (end <= start) return 0;
+      let sum = 0;
+      for (let i = start; i <= end; i++) sum += bins[i];
+      return sum / ((end - start + 1) * 255);
+    };
+
+    const bass = band(30, 160);
+    const mid = band(160, 2200);
+    const high = band(2200, 9000);
+    const energy = bass * 0.5 + mid * 0.35 + high * 0.15;
+    return { bass, mid, high, energy };
+  }
 
   private init() {
     if (!this.ctx) {

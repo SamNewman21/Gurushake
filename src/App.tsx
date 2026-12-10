@@ -1,8 +1,10 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle, Waves, Compass, Box, Eye, HelpCircle } from 'lucide-react'
 
 
-import { CymaticsPlate } from './components/CymaticsPlate'
+import { CymaticsPlate, type VisualizerViewMode, type TopoColorPalette, type CameraAnglePreset, type WaveProbePoint } from './components/CymaticsPlate'
+import { DesmosWaveGraph } from './components/DesmosWaveGraph'
+import { computeAutoModeL, type WavePropagationMode } from './lib/ChladniEngine'
 import { WelcomePage } from './components/WelcomePage'
 import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
 import { detectDevicePerformance, type DevicePerformanceProfile } from './lib/devicePerformance'
@@ -25,9 +27,15 @@ export interface SavedPreset {
   name: string
   n: number
   m: number
+  l?: number
+  autoL?: boolean
   baseFrequency: number
   particleColor: string
   particleCount: number
+  viewMode?: VisualizerViewMode
+  waveMode?: WavePropagationMode
+  waveAmplitude?: number
+  topoPalette?: TopoColorPalette
   createdAt: number
 }
 
@@ -95,6 +103,8 @@ function formatTime(sec: number): string {
 function App() {
   const [n, setN] = useState(2)
   const [m, setM] = useState(3)
+  const [l, setL] = useState(2.5)
+  const [autoL, setAutoL] = useState(true)
   const [isPlaying, setIsPlaying] = useState(true)
   const [isAudioEnabled, setIsAudioEnabled] = useState(false)
   const [volume, setVolume] = useState(0.2)
@@ -162,6 +172,31 @@ function App() {
   const [isColorCycling, setIsColorCycling] = useState<boolean>(false)
   const [colorCycleSpeed, setColorCycleSpeed] = useState<number>(1.0)
 
+  // 3D Frequency Wave Map & Topography state
+  const [viewMode, setViewMode] = useState<VisualizerViewMode>('3d-hybrid')
+  const [waveMode, setWaveMode] = useState<WavePropagationMode>('traveling')
+  const [waveAmplitude, setWaveAmplitude] = useState<number>(1.0)
+  const [waveSpeed, setWaveSpeed] = useState<number>(1.0)
+  const [topoPalette, setTopoPalette] = useState<TopoColorPalette>('spectrum')
+  const [show3DSurface, setShow3DSurface] = useState<boolean>(true)
+  const [show3DWireframe, setShow3DWireframe] = useState<boolean>(true)
+  const [show3DContours, setShow3DContours] = useState<boolean>(true)
+  const [showHoloFrame, setShowHoloFrame] = useState<boolean>(true)
+  const [cameraPreset, setCameraPreset] = useState<CameraAnglePreset>('iso')
+  const [cameraPresetTrigger, setCameraPresetTrigger] = useState<number>(0)
+  const [probePoint, setProbePoint] = useState<WaveProbePoint | null>(null)
+  const [showBoardInfo, setShowBoardInfo] = useState<boolean>(false)
+
+  // Improved Studio Menu Navigation Tabs (Left & Right Sidebars)
+  const [leftMenuTab, setLeftMenuTab] = useState<'all' | 'frequency' | 'media'>('all')
+  const [rightMenuTab, setRightMenuTab] = useState<'waves' | 'visuals' | 'audio' | 'presets' | 'all'>('waves')
+
+  const handleSelectCameraPreset = (preset: CameraAnglePreset) => {
+    triggerHaptic(ImpactStyle.Light)
+    setCameraPreset(preset)
+    setCameraPresetTrigger((prev) => prev + 1)
+  }
+
   // Desktop / Steam shell state
   const isDesktopApp = Boolean(typeof window !== 'undefined' && window.gurushakeDesktop?.isDesktop)
   const [isDesktopFullscreen, setIsDesktopFullscreen] = useState<boolean>(false)
@@ -170,7 +205,7 @@ function App() {
   const [presetNameInput, setPresetNameInput] = useState<string>('')
 
   // Mobile Bottom Sheet Navigation Tabs
-  const MOBILE_DRAWER_TABS = ['tone', 'visuals', 'motion', 'media', 'presets'] as const
+  const MOBILE_DRAWER_TABS = ['waves', 'tone', 'visuals', 'motion', 'media', 'presets'] as const
   type MobileDrawerTab = typeof MOBILE_DRAWER_TABS[number]
 
   const [mobileTab, setMobileTab] = useState<MobileDrawerTab | null>(null)
@@ -240,110 +275,7 @@ function App() {
       // ignore storage errors
     }
   }
-  const [isBoardHovered, setIsBoardHovered] = useState<boolean>(false)
-  const [isInteractingScale, setIsInteractingScale] = useState<boolean>(false)
-  const plateHoverTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const plateWrapperRef = useRef<HTMLDivElement | null>(null)
-  const resizeDragStartRef = useRef<{
-    startX: number
-    startY: number
-    startSize: number
-    baseSize: number
-  } | null>(null)
-
-  const handleCornerResizePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (!plateWrapperRef.current) return
-
-    const rect = plateWrapperRef.current.getBoundingClientRect()
-    const currentSize = rect.width
-    const baseSize = currentSize / (plateScale || 1)
-
-    resizeDragStartRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      startSize: currentSize,
-      baseSize: baseSize > 0 ? baseSize : 500,
-    }
-
-    setIsInteractingScale(true)
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-
-  const handleCornerResizePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (!resizeDragStartRef.current) return
-    e.preventDefault()
-    e.stopPropagation()
-
-    const { startX, startY, startSize, baseSize } = resizeDragStartRef.current
-    const dx = e.clientX - startX
-    const dy = e.clientY - startY
-    const deltaSize = dx - dy
-    const nextSize = startSize + deltaSize
-    const nextScale = Math.min(1.25, Math.max(0.45, nextSize / baseSize))
-    setPlateScale(Number(nextScale.toFixed(3)))
-  }
-
-  const handleCornerResizePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (!resizeDragStartRef.current) return
-    e.stopPropagation()
-    resizeDragStartRef.current = null
-    setIsInteractingScale(false)
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId)
-    }
-  }
-
-  // Keep slider active and visible while user is actively dragging the slider
-  useEffect(() => {
-    const handlePointerUp = () => {
-      setIsInteractingScale(false)
-    }
-    window.addEventListener('mouseup', handlePointerUp)
-    window.addEventListener('touchend', handlePointerUp)
-    return () => {
-      window.removeEventListener('mouseup', handlePointerUp)
-      window.removeEventListener('touchend', handlePointerUp)
-    }
-  }, [])
-
-  const handleStageMouseMove = (e: React.MouseEvent<HTMLElement>) => {
-    if (!plateWrapperRef.current) return
-    const rect = plateWrapperRef.current.getBoundingClientRect()
-    // Generous 50px hover boundary around the board
-    const margin = 50
-    const isAround = (
-      e.clientX >= rect.left - margin &&
-      e.clientX <= rect.right + margin &&
-      e.clientY >= rect.top - margin &&
-      e.clientY <= rect.bottom + margin
-    )
-    if (isAround) {
-      if (plateHoverTimeoutRef.current) {
-        clearTimeout(plateHoverTimeoutRef.current)
-        plateHoverTimeoutRef.current = null
-      }
-      setIsBoardHovered(true)
-    } else if (!isInteractingScale) {
-      if (!plateHoverTimeoutRef.current) {
-        plateHoverTimeoutRef.current = setTimeout(() => {
-          setIsBoardHovered(false)
-          plateHoverTimeoutRef.current = null
-        }, 500)
-      }
-    }
-  }
-
-  const handleStageMouseLeave = () => {
-    if (!isInteractingScale) {
-      if (plateHoverTimeoutRef.current) clearTimeout(plateHoverTimeoutRef.current)
-      plateHoverTimeoutRef.current = setTimeout(() => {
-        setIsBoardHovered(false)
-        plateHoverTimeoutRef.current = null
-      }, 400)
-    }
-  }
 
   // Rhythmic Pulse & Tempo state
   const [isPulsing, setIsPulsing] = useState<boolean>(false)
@@ -448,6 +380,18 @@ function App() {
 
       if (e.key === 'h' || e.key === 'H') {
         setShowWelcome((prev) => !prev)
+      } else if (e.key === 'v' || e.key === 'V' || e.key === '3') {
+        setViewMode((prev) =>
+          prev === '2d'
+            ? '3d-hybrid'
+            : prev === '3d-hybrid'
+              ? '3d-map'
+              : prev === '3d-map'
+                ? 'zero-g-cube'
+                : '2d'
+        )
+      } else if (e.key === 'g' || e.key === 'G') {
+        setViewMode((prev) => (prev === 'zero-g-cube' ? '3d-hybrid' : 'zero-g-cube'))
       } else if (e.key === '[') {
         setIsLeftCollapsed((prev) => !prev)
       } else if (e.key === ']') {
@@ -478,6 +422,7 @@ function App() {
       'card-yt': false,
       'card-tone': false,
       'card-modes': false,
+      'card-3d-waves': false,
       'card-color': false,
       'card-density': false,
       'card-board': false,
@@ -550,11 +495,25 @@ function App() {
     })
   }
 
-  // Streamlined Card Layout (2 Left sections, 3 Right sections)
+  // Categorized Studio Menu Card Layout (Left & Right Sidebars with Tabbed Filtering)
   const DEFAULT_LEFT_CARDS = ['card-freq', 'card-yt']
-  const DEFAULT_RIGHT_CARDS = ['card-color', 'card-presets', 'card-volume']
-  const leftCardOrder = DEFAULT_LEFT_CARDS
-  const rightCardOrder = DEFAULT_RIGHT_CARDS
+  const DEFAULT_RIGHT_CARDS = ['card-3d-waves', 'card-color', 'card-presets', 'card-volume']
+  const leftCardOrder =
+    leftMenuTab === 'frequency'
+      ? ['card-freq']
+      : leftMenuTab === 'media'
+        ? ['card-yt']
+        : DEFAULT_LEFT_CARDS
+  const rightCardOrder =
+    rightMenuTab === 'waves'
+      ? ['card-3d-waves']
+      : rightMenuTab === 'visuals'
+        ? ['card-color']
+        : rightMenuTab === 'audio'
+          ? ['card-volume']
+          : rightMenuTab === 'presets'
+            ? ['card-presets']
+            : DEFAULT_RIGHT_CARDS
   const dragOverCardId: string | null = null
   const handleCardDragOver = (_id: string, _e: React.DragEvent) => {}
   const handleCardDrop = (_panel: 'left' | 'right', _targetId: string, _e: React.DragEvent) => {}
@@ -622,8 +581,9 @@ function App() {
     setTimeout(() => setIsPlaying(true), 80)
   }, [])
 
-  // Calculate current resonant frequency
+  // Calculate current resonant frequency & effective Zero-G 3rd-axis mode L
   const resonantFrequency = Math.floor(baseFrequency * Math.sqrt(n * n + m * m))
+  const effectiveL = autoL ? computeAutoModeL(n, m, resonantFrequency) : l
 
   // Direct Resonant Frequency String Input Handler
   const handleSetResonantFrequencyInput = (valStr: string) => {
@@ -1102,9 +1062,15 @@ function App() {
       name: chosenName,
       n,
       m,
+      l,
+      autoL,
       baseFrequency,
       particleColor,
       particleCount,
+      viewMode,
+      waveMode,
+      waveAmplitude,
+      topoPalette,
       createdAt: Date.now(),
     }
 
@@ -1118,9 +1084,15 @@ function App() {
     setFreqInputStr('')
     setN(preset.n)
     setM(preset.m)
+    if (typeof preset.l === 'number') setL(preset.l)
+    if (typeof preset.autoL === 'boolean') setAutoL(preset.autoL)
     setBaseFrequency(preset.baseFrequency)
     setParticleColor(preset.particleColor)
     setParticleCount(Math.min(preset.particleCount, devicePerf.maxParticles))
+    if (preset.viewMode) setViewMode(preset.viewMode)
+    if (preset.waveMode) setWaveMode(preset.waveMode)
+    if (typeof preset.waveAmplitude === 'number') setWaveAmplitude(preset.waveAmplitude)
+    if (preset.topoPalette) setTopoPalette(preset.topoPalette)
   }
 
   // Delete a saved preset
@@ -1261,14 +1233,16 @@ function App() {
                   </div>
                 </div>
 
-                {/* Resonant Modes (N, M) Section */}
+                {/* Resonant Modes (N, M, and Zero-G Depth L) Section */}
                 <div className="panel-sub-section">
                   <div className="panel-sub-header">
                     <div className="panel-sub-title">
                       <Sliders size={12} style={{ color: '#00f3ff' }} />
                       <span>Pattern Modes</span>
                     </div>
-                    <span className="panel-sub-tag">({n}, {m})</span>
+                    <span className="panel-sub-tag">
+                      {viewMode === 'zero-g-cube' ? `(${n}, ${m}, ${effectiveL})` : `(${n}, ${m})`}
+                    </span>
                   </div>
 
                   <div className="control-item">
@@ -1302,7 +1276,60 @@ function App() {
                       }} 
                     />
                   </div>
+
+                  {viewMode === 'zero-g-cube' && (
+                    <div className="control-item" style={{ marginTop: '0.45rem' }}>
+                      <div className="control-header">
+                        <span className="control-label" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                          <Box size={11} style={{ color: '#00f3ff' }} />
+                          <span>Zero-G Depth (L)</span>
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              triggerHaptic(ImpactStyle.Light)
+                              setAutoL((prev) => !prev)
+                            }}
+                            className={`toggle-badge ${autoL ? 'active' : ''}`}
+                            style={{ fontSize: '0.52rem', padding: '0.08rem 0.36rem' }}
+                            title="Automatically couple Z-axis mode (L) to the live Hz frequency"
+                          >
+                            {autoL ? 'AUTO HZ' : 'MANUAL'}
+                          </button>
+                          <span className="control-val">{effectiveL}</span>
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min="1"
+                        max="20"
+                        step="0.25"
+                        value={effectiveL}
+                        onChange={(e) => {
+                          triggerHaptic(ImpactStyle.Light)
+                          setAutoL(false)
+                          setL(parseFloat(e.target.value))
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
+
+                {/* Desmos-Style Interactive Wave & Coordinate Math Graph */}
+                <DesmosWaveGraph
+                  n={n}
+                  m={m}
+                  frequency={resonantFrequency}
+                  waveAmplitude={waveAmplitude}
+                  waveSpeed={waveSpeed}
+                  waveMode={waveMode}
+                  onChangeWaveMode={setWaveMode}
+                  isPlaying={isPlaying}
+                  probePoint={probePoint}
+                  fullStage={false}
+                  onToggleFullStage={() => setViewMode(viewMode === 'graph' ? '3d-hybrid' : 'graph')}
+                />
               </div>
             )}
           </section>
@@ -1874,6 +1901,244 @@ function App() {
   const renderRightCard = (cardId: string, index: number) => {
     const total = rightCardOrder.length
     switch (cardId) {
+      case 'card-3d-waves':
+        return (
+          <section
+            key="card-3d-waves"
+            className={`control-group wave-3d-card ${collapsedCards['card-3d-waves'] ? 'is-collapsed' : ''}`}
+          >
+            <div className="collapsible-card-header" onClick={() => toggleCard('card-3d-waves')}>
+              <div className="card-header-left">
+                <span className="card-title-text">
+                  <Waves size={14} style={{ color: '#00f3ff' }} />
+                  <span>3D Wave & Topo Map</span>
+                </span>
+              </div>
+              <div className="card-header-right">
+                <span
+                  className="toggle-badge active"
+                  style={{
+                    fontSize: '0.58rem',
+                    background: viewMode !== '2d' ? 'rgba(0, 243, 255, 0.18)' : 'rgba(255,255,255,0.08)',
+                    borderColor: viewMode !== '2d' ? '#00f3ff' : 'rgba(255,255,255,0.18)',
+                    color: viewMode !== '2d' ? '#00f3ff' : '#aaa'
+                  }}
+                >
+                  {viewMode === 'zero-g-cube'
+                    ? 'ZERO-G CUBE'
+                    : viewMode === '2d'
+                      ? '2D PLATE'
+                      : viewMode === '3d-hybrid'
+                        ? '3D + SAND'
+                        : viewMode === '3d-map'
+                          ? '3D MAP'
+                          : 'WAVE GRAPH'}
+                </span>
+                <ChevronDown size={14} className={`card-chevron ${collapsedCards['card-3d-waves'] ? 'collapsed' : ''}`} />
+              </div>
+            </div>
+
+            {!collapsedCards['card-3d-waves'] && (
+              <div className="card-body">
+                {/* 1. Wave Propagation Physics Mode */}
+                <div className="panel-sub-section" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
+                  <div className="panel-sub-header">
+                    <div className="panel-sub-title">
+                      <Activity size={12} style={{ color: '#00f3ff' }} />
+                      <span>Wave Travel Mode</span>
+                    </div>
+                    <span className="panel-sub-tag">{waveMode.toUpperCase()}</span>
+                  </div>
+                  <div className="wave-prop-grid">
+                    {(
+                      [
+                        { id: 'static', label: 'Static 3D', desc: 'Non-moving 3D wave' },
+                        { id: 'traveling', label: 'Radial Ripple', desc: 'Outward traveling waves' },
+                        { id: 'standing', label: 'Standing 3D', desc: 'Harmonic peaks & nodes' },
+                        { id: 'directional', label: 'Directional', desc: 'Sweeping wave train' },
+                        { id: 'interference', label: 'Dual Source', desc: 'Twin emitter interference' },
+                      ] as const
+                    ).map((wm) => (
+                      <button
+                        key={wm.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(ImpactStyle.Light)
+                          setWaveMode(wm.id)
+                          if (viewMode === '2d') setViewMode('3d-hybrid')
+                        }}
+                        className={`timbre-chip ${waveMode === wm.id ? 'active' : ''}`}
+                      >
+                        <span className="timbre-chip-title">{wm.label}</span>
+                        <span className="timbre-chip-sub">{wm.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 2. Wave Elevation Height & Wave Travel Speed */}
+                <div className="panel-sub-section" style={{ marginTop: '0.55rem' }}>
+                  <div className="control-item">
+                    <div className="control-header">
+                      <span className="control-label">3D Wave Elevation (Height)</span>
+                      <span className="control-val">{waveAmplitude.toFixed(2)}x</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.15"
+                      max="2.5"
+                      step="0.05"
+                      value={waveAmplitude}
+                      onChange={(e) => {
+                        setWaveAmplitude(parseFloat(e.target.value))
+                        if (viewMode === '2d') setViewMode('3d-hybrid')
+                      }}
+                    />
+                  </div>
+
+                  <div className="control-item" style={{ marginTop: '0.45rem' }}>
+                    <div className="control-header">
+                      <span className="control-label">Wave Propagation Speed</span>
+                      <span className="control-val">{waveSpeed.toFixed(1)}x</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0.2"
+                      max="3.0"
+                      step="0.1"
+                      value={waveSpeed}
+                      onChange={(e) => setWaveSpeed(parseFloat(e.target.value))}
+                    />
+                  </div>
+                </div>
+
+                {/* 3. Topographic Map Color Palette & Elevation Scale */}
+                <div className="panel-sub-section" style={{ marginTop: '0.55rem' }}>
+                  <div className="panel-sub-header">
+                    <div className="panel-sub-title">
+                      <Compass size={12} style={{ color: '#00f3ff' }} />
+                      <span>Topographic Map Palette</span>
+                    </div>
+                    <span className="panel-sub-tag" style={{ fontSize: '0.54rem', color: '#94a3b8' }}>
+                      Trough (-Z) → Crest (+Z)
+                    </span>
+                  </div>
+                  <div className="topo-palette-grid">
+                    {(
+                      [
+                        {
+                          id: 'spectrum',
+                          label: 'Spectrum Topo',
+                          grad: 'linear-gradient(90deg, #0a1f7a, #00e5ff, #10b981, #f59e0b, #ef4444)'
+                        },
+                        {
+                          id: 'cyber',
+                          label: 'Cyber Neon',
+                          grad: 'linear-gradient(90deg, #120a3a, #00f3ff, #ff0077)'
+                        },
+                        {
+                          id: 'thermal',
+                          label: 'Thermal Heat',
+                          grad: 'linear-gradient(90deg, #14051a, #991b1b, #f59e0b, #fef08a)'
+                        },
+                        {
+                          id: 'particle',
+                          label: 'Particle Sync',
+                          grad: `linear-gradient(90deg, #09090d, ${particleColor}, #ffffff)`
+                        },
+                      ] as const
+                    ).map((pal) => (
+                      <button
+                        key={pal.id}
+                        type="button"
+                        onClick={() => {
+                          triggerHaptic(ImpactStyle.Light)
+                          setTopoPalette(pal.id)
+                          if (viewMode === '2d') setViewMode('3d-hybrid')
+                        }}
+                        className={`topo-palette-btn ${topoPalette === pal.id ? 'active' : ''}`}
+                      >
+                        <span className="topo-palette-bar" style={{ background: pal.grad }} />
+                        <span className="topo-palette-label">{pal.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 4. 3D Particle Wave Layers & Camera Angle Presets */}
+                <div className="panel-sub-section" style={{ marginTop: '0.55rem' }}>
+                  <div className="control-header" style={{ marginBottom: '0.35rem' }}>
+                    <span className="control-label" style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                      <Eye size={12} style={{ color: '#00f3ff' }} />
+                      <span>Particle Layers & Camera Angle</span>
+                    </span>
+                  </div>
+                  <div className={`layer-toggles-row ${viewMode === 'zero-g-cube' ? 'four-cols' : ''}`}>
+                    {viewMode === 'zero-g-cube' && (
+                      <button
+                        type="button"
+                        onClick={() => setShowHoloFrame((prev) => !prev)}
+                        className={`preset-pill-btn ${showHoloFrame ? 'active' : ''}`}
+                        title="Toggle Connected Holographic Cube Frame & Glass Walls"
+                      >
+                        Holo Frame
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShow3DSurface((prev) => !prev)}
+                      className={`preset-pill-btn ${show3DSurface ? 'active' : ''}`}
+                      title="Toggle 3D Volumetric Wave Particle Cloud"
+                    >
+                      Wave Cloud
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShow3DWireframe((prev) => !prev)}
+                      className={`preset-pill-btn ${show3DWireframe ? 'active' : ''}`}
+                      title="Toggle 3D Cartesian Coordinate Axes & Grid (X, Y, Z)"
+                    >
+                      3D Axes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShow3DContours((prev) => !prev)}
+                      className={`preset-pill-btn ${show3DContours ? 'active' : ''}`}
+                      title="Toggle Topographic Iso-Elevation Contour Rings"
+                    >
+                      Contours
+                    </button>
+                  </div>
+
+                  <div className="size-presets-row five-cols" style={{ marginTop: '0.4rem' }}>
+                    {(
+                      [
+                        { id: 'iso', label: 'Iso 3D' },
+                        { id: 'side', label: 'Side' },
+                        { id: 'top', label: 'Overhead' },
+                        { id: 'bottom', label: 'Under' },
+                        { id: 'front', label: 'Front' },
+                      ] as const
+                    ).map((cam) => (
+                      <button
+                        key={cam.id}
+                        type="button"
+                        onClick={() => {
+                          handleSelectCameraPreset(cam.id)
+                          if (viewMode === '2d' || viewMode === 'graph') setViewMode('3d-hybrid')
+                        }}
+                        className={`preset-pill-btn ${cameraPreset === cam.id ? 'active' : ''}`}
+                      >
+                        {cam.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+        )
+
       case 'card-color':
         return (
           <section 
@@ -2641,18 +2906,6 @@ function App() {
         </button>
       )}
 
-      {/* Floating Home button when panels are collapsed */}
-      {(isLeftCollapsed || isRightCollapsed) && (
-        <button
-          onClick={() => setShowWelcome(true)}
-          className="floating-home-btn animate-fade-in"
-          title="Return to Home Page (Hotkey: H)"
-        >
-          <Home size={13} />
-          <span>Home</span>
-        </button>
-      )}
-
       {/* LEFT PANEL: Frequency, Microphone & Media Visualizer */}
       <aside className={`side-panel left-panel animate-fade-in ${!isPanelsSwapped ? 'docked-left' : 'docked-right'} ${isLeftCollapsed ? 'collapsed' : ''}`}>
         <div className="brand-header">
@@ -2691,6 +2944,31 @@ function App() {
               </button>
             </div>
           </div>
+
+          {/* Left Panel Segmented Menu Navigation */}
+          <div className="studio-menu-tabs">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'frequency', label: 'Frequency & Wave' },
+                { id: 'media', label: 'Music & Media' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(ImpactStyle.Light)
+                  setLeftMenuTab(tab.id)
+                  if (tab.id === 'frequency') setCollapsedCards((p) => ({ ...p, 'card-freq': false }))
+                  if (tab.id === 'media') setCollapsedCards((p) => ({ ...p, 'card-yt': false }))
+                }}
+                className={`studio-menu-tab-btn ${leftMenuTab === tab.id ? 'active' : ''}`}
+              >
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="panel-content custom-scrollbar">
@@ -2701,8 +2979,6 @@ function App() {
       {/* CENTER STAGE: Centered Video Player Above Particle Board */}
       <section 
         className={`center-stage custom-scrollbar ${((isVideoFile && videoSrc) || youtubeVideoId) ? 'with-video' : ''} ${isVideoMinimized ? 'video-minimized' : ''} ${mobileTab ? 'drawer-open' : ''} ${isDrawerExpanded ? 'expanded-drawer' : ''}`}
-        onMouseMove={handleStageMouseMove}
-        onMouseLeave={handleStageMouseLeave}
       >
 
 
@@ -2871,54 +3147,171 @@ function App() {
           </div>
         )}
 
+        {/* Single Clean Dimension & View Mode Switcher Above the Frameless Stage */}
+        <div className="plate-hud-top-bar" onClick={(e) => e.stopPropagation()}>
+          <div className="plate-dimension-pill-group">
+            {(
+              [
+                { id: '2d', label: '2D Cymatics', icon: Layers },
+                { id: '3d-hybrid', label: '3D + Sand', icon: Waves },
+                { id: '3d-map', label: '3D Wave', icon: Compass },
+                { id: 'zero-g-cube', label: 'Zero-G Cube', icon: Box },
+                { id: 'graph', label: 'Wave Graph', icon: Activity },
+              ] as const
+            ).map((item) => {
+              const IconComp = item.icon
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(ImpactStyle.Light)
+                    setViewMode(item.id)
+                  }}
+                  className={`plate-dim-btn ${viewMode === item.id ? 'active' : ''}`}
+                  title={
+                    item.id === 'zero-g-cube'
+                      ? 'Switch to Zero-Gravity Hologram Cube (Hotkey: G)'
+                      : `Switch to ${item.label} (Hotkey: V)`
+                  }
+                >
+                  <IconComp size={12} />
+                  <span>{item.label}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowBoardInfo((prev) => !prev)}
+            className={`board-info-pill-btn ${showBoardInfo ? 'active' : ''}`}
+            title="Quick Guide: What each control and graph element does"
+          >
+            <HelpCircle size={13} />
+            <span>Info</span>
+          </button>
+        </div>
+
+        {/* Board & Controls Quick Info Summary Modal */}
+        {showBoardInfo && (
+          <div className="desmos-modal-backdrop" onClick={() => setShowBoardInfo(false)}>
+            <div className="board-info-modal-card" onClick={(e) => e.stopPropagation()}>
+              <div className="board-info-modal-header">
+                <div className="board-info-modal-title">
+                  <HelpCircle size={16} style={{ color: '#00f3ff' }} />
+                  <span>GuruShake Board & Controls Guide</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowBoardInfo(false)}
+                  className="desmos-expand-btn"
+                  title="Close Guide"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+
+              <div className="board-info-grid">
+                <div className="board-info-item">
+                  <h4>1. View Modes (Top Bar)</h4>
+                  <p>
+                    <strong>2D Cymatics:</strong> Top-down Chladni plate where sand particles settle into calm nodal lines.
+                    <br />
+                    <strong>3D + Sand / 3D Wave:</strong> 150,000-particle 3D traveling wave topography with cymatics sand.
+                    <br />
+                    <strong>Zero-G Cube:</strong> Holographic 3D containment box connected by its edge frame where weightless particles levitate into 3D acoustic nodal shells—drag freely to rotate 360° from any angle (including underneath!).
+                  </p>
+                </div>
+
+                <div className="board-info-item">
+                  <h4>2. Frequency & Pattern Modes (Left Panel)</h4>
+                  <p>
+                    <strong>Resonant Frequency (Hz):</strong> Sets the pitch and speed of the sound wave (or use the <strong>Mic</strong> icon for live voice/instrument input).
+                    <br />
+                    <strong>Pattern Modes (N, M):</strong> Controls horizontal (<code>N</code>) and vertical (<code>M</code>) harmonic wave subdivisions.
+                  </p>
+                </div>
+
+                <div className="board-info-item">
+                  <h4>3. Wave & Node Graph (Left Panel)</h4>
+                  <p>
+                    <strong>Cyan Curve:</strong> The live traveling wave oscillating across the board.
+                    <br />
+                    <strong>Purple Dashed:</strong> The standing resonance envelope (maximum wave height at each position).
+                    <br />
+                    <strong>Gold Dots (Sand Nodes):</strong> Exact zero-vibration points <code>(x, 0)</code> where the wave stays still and sand gathers.
+                  </p>
+                </div>
+
+                <div className="board-info-item">
+                  <h4>4. 3D Map & Studio Controls (Right Panel)</h4>
+                  <p>
+                    <strong>Wave Travel Mode:</strong> Switch between Radial Ripple, Standing 3D, Directional Sweep, and Dual-Source Interference.
+                    <br />
+                    <strong>Topographic Palette:</strong> Color-maps wave troughs (<code>-Z</code>), zero-nodes (<code>0</code>), and wave crests (<code>+Z</code>). Drag anywhere on the 3D board to orbit 360° or scroll to zoom.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div 
           ref={plateWrapperRef}
-          className={`plate-wrapper ${plateShape === 'circle' ? 'shape-circle' : ''} ${isInteractingScale ? 'is-scaling' : ''}`}
-          style={{ '--plate-scale': plateScale } as React.CSSProperties}
-          onMouseEnter={() => {
-            if (plateHoverTimeoutRef.current) {
-              clearTimeout(plateHoverTimeoutRef.current)
-              plateHoverTimeoutRef.current = null
-            }
-            setIsBoardHovered(true)
-          }}
-          onMouseLeave={() => {
-            if (!isInteractingScale) {
-              if (plateHoverTimeoutRef.current) clearTimeout(plateHoverTimeoutRef.current)
-              plateHoverTimeoutRef.current = setTimeout(() => {
-                setIsBoardHovered(false)
-                plateHoverTimeoutRef.current = null
-              }, 400)
-            }
-          }}
-          onClick={() => {
-            setIsBoardHovered(true)
-            if (plateHoverTimeoutRef.current) clearTimeout(plateHoverTimeoutRef.current)
-            plateHoverTimeoutRef.current = setTimeout(() => {
-              setIsBoardHovered(false)
-              plateHoverTimeoutRef.current = null
-            }, 4000)
-          }}
+          className={`plate-wrapper frameless-stage ${plateShape === 'circle' ? 'shape-circle' : ''}`}
         >
-          <CymaticsPlate 
-            key="full-plate-v4"
-            n={n} 
-            m={m} 
-            frequency={resonantFrequency} 
-            isPlaying={isPlaying} 
-            particleCount={particleCount}
-            particleColor={particleColor}
-            isColorCycling={isColorCycling}
-            colorCycleSpeed={colorCycleSpeed}
-            plateShape={plateShape}
-            isRotating={isRotating}
-            isPulsing={isPulsing}
-            pulseTempoBpm={pulseTempoBpm}
-            manualPulseTrigger={manualPulseTrigger}
-            onCanvasReady={(canvas) => {
-              cymaticsCanvasRef.current = canvas
-            }}
-          />
+          {viewMode === 'graph' ? (
+            <div className="full-stage-graph-container">
+              <DesmosWaveGraph
+                n={n}
+                m={m}
+                frequency={resonantFrequency}
+                waveAmplitude={waveAmplitude}
+                waveSpeed={waveSpeed}
+                waveMode={waveMode}
+                onChangeWaveMode={setWaveMode}
+                isPlaying={isPlaying}
+                probePoint={probePoint}
+                fullStage={true}
+                onToggleFullStage={() => setViewMode('3d-hybrid')}
+              />
+            </div>
+          ) : (
+            <CymaticsPlate 
+              key="full-plate-v4"
+              n={n} 
+              m={m} 
+              l={l}
+              autoL={autoL}
+              frequency={resonantFrequency} 
+              isPlaying={isPlaying} 
+              particleCount={particleCount}
+              particleColor={particleColor}
+              isColorCycling={isColorCycling}
+              colorCycleSpeed={colorCycleSpeed}
+              plateShape={plateShape}
+              isRotating={isRotating}
+              isPulsing={isPulsing}
+              pulseTempoBpm={pulseTempoBpm}
+              manualPulseTrigger={manualPulseTrigger}
+              viewMode={viewMode}
+              waveMode={waveMode}
+              waveAmplitude={waveAmplitude}
+              waveSpeed={waveSpeed}
+              topoPalette={topoPalette}
+              show3DSurface={show3DSurface}
+              show3DWireframe={show3DWireframe}
+              show3DContours={show3DContours}
+              showHoloFrame={showHoloFrame}
+              cameraPreset={cameraPreset}
+              cameraPresetTrigger={cameraPresetTrigger}
+              onProbePointChange={setProbePoint}
+              onCanvasReady={(canvas) => {
+                cymaticsCanvasRef.current = canvas
+              }}
+            />
+          )}
 
           {/* Full Screen Drag Overlay */}
           {isDraggingFile && (
@@ -2928,31 +3321,6 @@ function App() {
               <span className="drag-overlay-sub">Instantly load & visualize Cymatics</span>
             </div>
           )}
-
-          {/* Built-in Top-Right Frame Corner Diagonal Resize Handle */}
-          {isInteractingScale && (
-            <div className="board-corner-scale-readout">
-              {Math.round(plateScale * 100)}%
-            </div>
-          )}
-          <button
-            type="button"
-            className={`board-corner-resize-btn ${isBoardHovered || isInteractingScale ? 'is-visible' : ''} ${isInteractingScale ? 'is-dragging' : ''}`}
-            onPointerDown={handleCornerResizePointerDown}
-            onPointerMove={handleCornerResizePointerMove}
-            onPointerUp={handleCornerResizePointerUp}
-            onPointerCancel={handleCornerResizePointerUp}
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => {
-              e.stopPropagation()
-              triggerHaptic(ImpactStyle.Light)
-              setPlateScale(1.0)
-            }}
-            aria-label="Drag diagonally to resize board"
-            title="Drag diagonally to resize board (double-click to reset)"
-          >
-            <Maximize2 size={14} className="board-corner-resize-icon" />
-          </button>
         </div>
 
         {/* PLAYBACK & RESET CONTROLS BELOW THE PATTERN */}
@@ -2965,7 +3333,7 @@ function App() {
             }}
             title={isPlaying ? "Pause Pattern Engine" : "Resume Pattern Engine"}
           >
-            {isPlaying ? <Pause size={16} /> : <Play size={16} style={{ marginLeft: '2px' }} />}
+            {isPlaying ? <Pause size={14} /> : <Play size={14} style={{ marginLeft: '1px' }} />}
             <span>{isPlaying ? 'PAUSE' : 'PLAY'}</span>
           </button>
 
@@ -2977,19 +3345,34 @@ function App() {
             }}
             title="Reset & Scatter Sand Particles"
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={14} />
             <span>RESET</span>
           </button>
 
-          <button
-            type="button"
-            className={`pattern-bar-btn shape-btn ${plateShape === 'circle' ? 'active' : ''}`}
-            onClick={() => handleSelectPlateShape(plateShape === 'square' ? 'circle' : 'square')}
-            title={plateShape === 'square' ? "Switch Board Shape to Circle" : "Switch Board Shape to Square"}
-          >
-            {plateShape === 'square' ? <Circle size={15} /> : <Square size={15} />}
-            <span>{plateShape === 'square' ? 'CIRCLE' : 'SQUARE'}</span>
-          </button>
+          {viewMode === 'zero-g-cube' ? (
+            <button
+              type="button"
+              className={`pattern-bar-btn shape-btn ${showHoloFrame ? 'active' : ''}`}
+              onClick={() => {
+                triggerHaptic(ImpactStyle.Light)
+                setShowHoloFrame((prev) => !prev)
+              }}
+              title={showHoloFrame ? "Hide Hologram Cube Frame" : "Show Hologram Cube Frame"}
+            >
+              <Box size={14} />
+              <span>HOLO BOX</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`pattern-bar-btn shape-btn ${plateShape === 'circle' ? 'active' : ''}`}
+              onClick={() => handleSelectPlateShape(plateShape === 'square' ? 'circle' : 'square')}
+              title={plateShape === 'square' ? "Switch Board Shape to Circle" : "Switch Board Shape to Square"}
+            >
+              {plateShape === 'square' ? <Circle size={14} /> : <Square size={14} />}
+              <span>{plateShape === 'square' ? 'CIRCLE' : 'SQUARE'}</span>
+            </button>
+          )}
 
           <button 
             className={`pattern-bar-btn rotate-btn ${isRotating ? 'active' : ''}`}
@@ -2998,7 +3381,7 @@ function App() {
             }}
             title={isRotating ? "Rotation: ON (Click for Static)" : "Rotation: OFF (Click for 360° Rotation)"}
           >
-            <RotateCw size={15} />
+            <RotateCw size={14} />
             <span>360°</span>
           </button>
 
@@ -3013,13 +3396,25 @@ function App() {
             }}
             title={isLeftCollapsed && isRightCollapsed ? "Exit Zen Mode (Show Controls - Hotkey: \\)" : "Zen Mode (Hide Both Sidebars - Hotkey: \\)"}
           >
-            {isLeftCollapsed && isRightCollapsed ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            {isLeftCollapsed && isRightCollapsed ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
             <span>{isLeftCollapsed && isRightCollapsed ? 'CONTROLS' : 'ZEN'}</span>
           </button>
         </div>
 
         {/* MOBILE BOTTOM NAVIGATION BAR */}
         <nav className="mobile-bottom-nav">
+          <button 
+            className={`mobile-nav-btn ${mobileTab === 'waves' ? 'active' : ''}`}
+            onClick={() => {
+              triggerHaptic()
+              setIsDrawerExpanded(false)
+              setMobileTab(mobileTab === 'waves' ? null : 'waves')
+            }}
+          >
+            <Waves size={18} />
+            <span className="mobile-nav-label">3D Waves</span>
+          </button>
+
           <button 
             className={`mobile-nav-btn ${mobileTab === 'tone' ? 'active' : ''}`}
             onClick={() => {
@@ -3029,7 +3424,7 @@ function App() {
             }}
           >
             <Sliders size={18} />
-            <span className="mobile-nav-label">Pattern & Density</span>
+            <span className="mobile-nav-label">Frequency</span>
           </button>
 
           <button 
@@ -3127,6 +3522,7 @@ function App() {
               </div>
               <div className="mobile-drawer-header">
                 <div className="mobile-drawer-title">
+                  {mobileTab === 'waves' && <><Waves size={16} style={{ color: '#00f3ff' }} /><span>3D Frequency Wave Map</span></>}
                   {mobileTab === 'tone' && <><Sliders size={16} style={{ color: '#00f3ff' }} /><span>Pattern, Freq & Density</span></>}
                   {mobileTab === 'visuals' && <><Palette size={16} style={{ color: '#ff0077' }} /><span>Visuals & Color</span></>}
                   {mobileTab === 'motion' && <><Activity size={16} style={{ color: '#eab308' }} /><span>Plate Motion & Pulse</span></>}
@@ -3183,6 +3579,11 @@ function App() {
               </div>
 
               <div className="mobile-drawer-content custom-scrollbar">
+                {mobileTab === 'waves' && (
+                  <>
+                    {renderRightCard('card-3d-waves', 0)}
+                  </>
+                )}
                 {mobileTab === 'tone' && (
                   <>
                     {renderLeftCard('card-freq', 0)}
@@ -3224,7 +3625,7 @@ function App() {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
             <div className="right-panel-title">
               <Sliders size={13} className="title-icon" />
-              <span>STUDIO CONTROLS</span>
+              <span>STUDIO MENU</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
               <button
@@ -3249,6 +3650,39 @@ function App() {
                 {isPanelsSwapped ? <PanelLeftClose size={15} /> : <PanelRightClose size={15} />}
               </button>
             </div>
+          </div>
+
+          {/* Right Panel Categorized Studio Menu Bar */}
+          <div className="studio-menu-tabs right-tabs">
+            {(
+              [
+                { id: 'waves', label: '3D Map', icon: Waves },
+                { id: 'visuals', label: 'Visuals', icon: Palette },
+                { id: 'audio', label: 'Audio', icon: Volume2 },
+                { id: 'presets', label: 'Presets', icon: Bookmark },
+                { id: 'all', label: 'All', icon: Box },
+              ] as const
+            ).map((tab) => {
+              const TabIcon = tab.icon
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    triggerHaptic(ImpactStyle.Light)
+                    setRightMenuTab(tab.id)
+                    if (tab.id === 'waves') setCollapsedCards((p) => ({ ...p, 'card-3d-waves': false }))
+                    if (tab.id === 'visuals') setCollapsedCards((p) => ({ ...p, 'card-color': false, 'card-board': false }))
+                    if (tab.id === 'audio') setCollapsedCards((p) => ({ ...p, 'card-volume': false }))
+                    if (tab.id === 'presets') setCollapsedCards((p) => ({ ...p, 'card-presets': false }))
+                  }}
+                  className={`studio-menu-tab-btn ${rightMenuTab === tab.id ? 'active' : ''}`}
+                >
+                  <TabIcon size={11} />
+                  <span>{tab.label}</span>
+                </button>
+              )
+            })}
           </div>
         </div>
 
