@@ -528,15 +528,19 @@ export class AudioEngine {
     if (this.isMediaActive) this.stopMedia();
 
     try {
-      // Prompt user to select an open browser tab (e.g. YouTube)
+      // Desktop app: answered by Electron with the whole Mac's audio (no picker).
+      // Browser: the user picks a tab / screen and ticks "Share audio".
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: true,
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl: false,
-        } as any,
-      });
+          // Keep the source audible where it's playing; GuruShake only listens
+          suppressLocalAudioPlayback: false,
+        },
+        systemAudio: 'include',
+      } as DisplayMediaStreamOptions);
 
       const audioTracks = stream.getAudioTracks();
       if (audioTracks.length === 0) {
@@ -551,13 +555,9 @@ export class AudioEngine {
       this.tabAnalyserNode.fftSize = 2048;
       this.tabAnalyserNode.smoothingTimeConstant = 0.75;
 
-      // Route tab audio: tabSource -> tabAnalyserNode -> mediaGainNode -> speakers & recording stream
+      // Listen-only: tabSource -> tabAnalyserNode (-> recording bus). The music is already playing
+      // out of the Mac's speakers, so routing it to our output again would double it / echo.
       this.tabSource.connect(this.tabAnalyserNode);
-      if (this.mediaGainNode) {
-        this.tabAnalyserNode.connect(this.mediaGainNode);
-      } else {
-        this.tabAnalyserNode.connect(this.ctx.destination);
-      }
       if (this.recordingGainNode) {
         this.tabAnalyserNode.connect(this.recordingGainNode);
       }
@@ -573,10 +573,16 @@ export class AudioEngine {
       if (hasVideo && videoDomTarget) {
         videoDomTarget.srcObject = stream;
         videoDomTarget.play().catch(() => {});
+      } else {
+        // Only the audio is needed; stop screen video capture to save CPU/GPU
+        videoTracks.forEach((t) => {
+          t.stop();
+          stream.removeTrack(t);
+        });
       }
 
       // Detect when user clicks "Stop Sharing" on the browser bar or closes the tab
-      const endTriggerTrack = audioTracks[0] || videoTracks[0];
+      const endTriggerTrack = audioTracks[0];
       if (endTriggerTrack) {
         endTriggerTrack.onended = () => {
           this.stopTabAudio();

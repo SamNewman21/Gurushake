@@ -13,6 +13,8 @@ export interface GurushakeDesktopBridge {
   toggleAlwaysOnTop: () => Promise<boolean>;
   getWindowState: () => Promise<{ isFullscreen: boolean; isAlwaysOnTop: boolean }>;
   quitApp: () => Promise<void>;
+  getSystemAudioPermission?: () => Promise<string>;
+  openSystemAudioSettings?: () => Promise<void>;
   onWindowStateChange: (cb: (state: { isFullscreen: boolean; isAlwaysOnTop: boolean }) => void) => () => void;
 }
 

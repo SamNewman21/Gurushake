@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron'
+import { app, BrowserWindow, desktopCapturer, ipcMain, session, shell, systemPreferences } from 'electron'
 import http from 'node:http'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -17,6 +17,16 @@ app.commandLine.appendSwitch('enable-gpu-rasterization')
 app.commandLine.appendSwitch('disable-renderer-backgrounding')
 app.commandLine.appendSwitch('disable-background-timer-throttling')
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+
+// "Listen to Mac Audio": Chromium's macOS system-audio loopback for screen share is behind
+// feature flags. Catap (Core Audio taps, macOS 14.2+) needs only the "System Audio Recording"
+// permission; the ScreenCaptureKit path covers older macOS versions.
+if (process.platform === 'darwin') {
+  app.commandLine.appendSwitch(
+    'enable-features',
+    'MacLoopbackAudioForScreenShare,MacCatapLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride'
+  )
+}
 
 function extractVideoId(url) {
   const trimmed = (url || '').trim()
@@ -391,9 +401,37 @@ async function createMainWindow(serverUrl) {
 app.whenReady().then(async () => {
   // Automatically allow microphone & audio capture permissions inside the desktop app
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    const allowedPermissions = ['media', 'audioCapture', 'fullscreen', 'pointerLock']
+    const allowedPermissions = ['media', 'audioCapture', 'display-capture', 'fullscreen', 'pointerLock']
     callback(allowedPermissions.includes(permission))
   })
+
+  // getDisplayMedia() from the renderer = "Listen to Mac Audio": answer it with the main screen
+  // plus system audio loopback, without showing a picker. The renderer drops the video track.
+  session.defaultSession.setDisplayMediaRequestHandler(
+    async (_request, callback) => {
+      // Denying: Electron throws if video was requested but none is given, which still rejects
+      // getDisplayMedia() in the renderer (NotAllowedError) — exactly what we want.
+      const deny = () => {
+        try {
+          callback({})
+        } catch {
+          /* rejection delivered to renderer */
+        }
+      }
+      try {
+        const sources = await desktopCapturer.getSources({ types: ['screen'] })
+        if (!sources.length) {
+          deny()
+          return
+        }
+        callback({ video: sources[0], audio: 'loopback' })
+      } catch (err) {
+        console.error('[GuruShake Desktop] System audio capture failed:', err?.message || err)
+        deny()
+      }
+    },
+    { useSystemPicker: false }
+  )
 
   ipcMain.handle('desktop:toggle-fullscreen', () => {
     if (!mainWindow) return false
@@ -416,6 +454,18 @@ app.whenReady().then(async () => {
     return {
       isFullscreen: mainWindow.isFullScreen(),
       isAlwaysOnTop: mainWindow.isAlwaysOnTop()
+    }
+  })
+
+  // macOS "Screen & System Audio Recording" permission for Listen to Mac Audio
+  ipcMain.handle('desktop:system-audio-permission', () => {
+    if (process.platform !== 'darwin') return 'granted'
+    return systemPreferences.getMediaAccessStatus('screen')
+  })
+
+  ipcMain.handle('desktop:open-system-audio-settings', () => {
+    if (process.platform === 'darwin') {
+      shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture')
     }
   })
 

@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle, Waves, Compass, Box, Eye, HelpCircle } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle, Waves, Compass, Box, Eye, HelpCircle, AudioLines } from 'lucide-react'
 
 
 import { CymaticsPlate, type VisualizerViewMode, type TopoColorPalette, type CameraAnglePreset, type WaveProbePoint } from './components/CymaticsPlate'
@@ -120,6 +120,11 @@ function App() {
   // Live Microphone state
   const [isMicEnabled, setIsMicEnabled] = useState(false)
   const [detectedMicFreq, setDetectedMicFreq] = useState<number>(0)
+  // "Listen to Mac Audio": visualize whatever is playing on the computer (Spotify, YouTube, games)
+  const [isSystemListening, setIsSystemListening] = useState(false)
+  const [isSystemListenStarting, setIsSystemListenStarting] = useState(false)
+  const [systemListenError, setSystemListenError] = useState<string | null>(null)
+  const [systemListenFreq, setSystemListenFreq] = useState<number>(0)
 
   // Sound System & Master EQ state
   const [soundTimbre, setSoundTimbre] = useState<SoundTimbre>('warm')
@@ -667,8 +672,75 @@ function App() {
     setBaseFrequency(newBase)
   }
 
+  const stopSystemListening = () => {
+    audioEngine.stopTabAudio()
+    setIsSystemListening(false)
+    setSystemListenFreq(0)
+  }
+
+  // Listen to Mac / PC audio (desktop app) or a shared tab (browser)
+  const handleToggleSystemListen = async () => {
+    if (isSystemListening) {
+      stopSystemListening()
+      return
+    }
+    setSystemListenError(null)
+    if (isMicEnabled) {
+      audioEngine.stopMic()
+      setIsMicEnabled(false)
+      setDetectedMicFreq(0)
+    }
+    if (isMediaPlaying) {
+      audioEngine.pauseMedia()
+      setIsMediaPlaying(false)
+    }
+    if (isAudioEnabled) {
+      setIsAudioEnabled(false)
+      audioEngine.stop()
+    }
+
+    setIsSystemListenStarting(true)
+    const res = await audioEngine.startTabAudio(
+      (pitchHz) => {
+        setSystemListenFreq(pitchHz)
+        if (pitchHz > 0) {
+          handleAudioTrackPitch(pitchHz)
+        }
+      },
+      () => {
+        // Capture ended from outside (permission revoked, "Stop sharing", device change)
+        setIsSystemListening(false)
+        setSystemListenFreq(0)
+      }
+    )
+    setIsSystemListenStarting(false)
+
+    if (res.success) {
+      setIsSystemListening(true)
+    } else if (isDesktopApp) {
+      setSystemListenError(
+        window.gurushakeDesktop?.platform === 'darwin'
+          ? 'GuruShake needs permission to hear your Mac. Turn it on under Privacy & Security → Screen & System Audio Recording, then restart GuruShake.'
+          : 'Could not capture system audio. Check your audio permissions and try again.'
+      )
+    } else {
+      setSystemListenError('No audio was shared. Pick the tab that is playing music and turn on "Share tab audio".')
+    }
+  }
+
+  // Playing a track inside GuruShake takes over from listening to the computer
+  useEffect(() => {
+    if (isMediaPlaying && isSystemListening) {
+      stopSystemListening()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMediaPlaying])
+
   // Microphone toggle handler
   const handleToggleMic = async () => {
+    if (isSystemListening) {
+      stopSystemListening()
+    }
     if (isMicEnabled) {
       audioEngine.stopMic()
       setIsMicEnabled(false)
@@ -1513,14 +1585,18 @@ function App() {
             <div className="collapsible-card-header" onClick={() => toggleCard('card-yt')}>
               <div className="card-header-left">
                 {renderCardReorderHandle('left', 'card-yt')}
-                <span className="card-title-text" style={{ color: isMediaActive ? '#22c55e' : '#ff0000' }}>
+                <span className="card-title-text" style={{ color: isMediaActive || isSystemListening ? '#22c55e' : '#ff0000' }}>
                   <Music size={14} />
                   <span>Music & Media</span>
                 </span>
               </div>
               <div className="card-header-right">
                 {renderCardReorderButtons('left', 'card-yt', index, total)}
-                {isMediaActive ? (
+                {isSystemListening ? (
+                  <span className="toggle-badge active" style={{ background: '#22c55e', borderColor: '#22c55e', color: '#050507', fontSize: '0.58rem' }}>
+                    LISTENING
+                  </span>
+                ) : isMediaActive ? (
                   <span className="toggle-badge active" style={{ background: '#22c55e', borderColor: '#22c55e', color: '#050507', fontSize: '0.58rem' }}>
                     {isMediaPlaying ? 'PLAYING' : 'PAUSED'}
                   </span>
@@ -1543,6 +1619,60 @@ function App() {
 
             {!collapsedCards['card-yt'] && (
               <div className="card-body">
+                {/* Listen to whatever is playing on the computer (Spotify, YouTube, games...) */}
+                <button
+                  type="button"
+                  className={`system-listen-btn ${isSystemListening ? 'is-listening' : ''}`}
+                  onClick={handleToggleSystemListen}
+                  disabled={isSystemListenStarting}
+                  title={
+                    isDesktopApp
+                      ? 'Visualize any audio playing on this computer'
+                      : 'Visualize audio from another browser tab'
+                  }
+                >
+                  <span className="system-listen-icon">
+                    {isSystemListenStarting ? <RefreshCw size={16} className="animate-spin" /> : <AudioLines size={16} />}
+                  </span>
+                  <span className="system-listen-text">
+                    <span className="system-listen-title">
+                      {isSystemListening
+                        ? 'Listening — click to stop'
+                        : isDesktopApp
+                          ? window.gurushakeDesktop?.platform === 'darwin'
+                            ? 'Listen to Mac Audio'
+                            : 'Listen to PC Audio'
+                          : 'Listen to a Browser Tab'}
+                    </span>
+                    <span className="system-listen-sub">
+                      {isSystemListening
+                        ? systemListenFreq > 0
+                          ? `♪ ${Math.round(systemListenFreq)} Hz`
+                          : 'Waiting for music…'
+                        : isDesktopApp
+                          ? 'Spotify, YouTube, games — anything playing'
+                          : 'Pick a tab and turn on “Share tab audio”'}
+                    </span>
+                  </span>
+                  {isSystemListening && <span className="system-listen-live-dot" />}
+                </button>
+
+                {systemListenError && (
+                  <div className="yt-status-msg yt-status-error" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere', flexWrap: 'wrap' }}>
+                    <X size={12} style={{ flexShrink: 0 }} />
+                    <span>{systemListenError}</span>
+                    {isDesktopApp && window.gurushakeDesktop?.platform === 'darwin' && (
+                      <button
+                        type="button"
+                        className="system-listen-settings-btn"
+                        onClick={() => window.gurushakeDesktop?.openSystemAudioSettings?.()}
+                      >
+                        Open System Settings
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <form 
                   onSubmit={(e) => {
                     e.preventDefault()
