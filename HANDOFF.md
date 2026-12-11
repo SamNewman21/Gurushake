@@ -43,6 +43,9 @@
     5. `'interference'` (**Dual Source**): Twin coherent emitters interfering within the plate/cube modes.
 - **[`src/components/CymaticsPlate.tsx`](./src/components/CymaticsPlate.tsx):**
   - Frameless, transparent-alpha WebGL visualizer blending seamlessly into the `#050505` stage.
+  - **Bloom & audio-reactive glow**: `EffectComposer` → `RenderPass` → `UnrealBloomPass` (`BLOOM_BASE_STRENGTH = 0.55`, threshold `0.72`). The renderer outputs `LinearSRGBColorSpace` with an explicit `#050505` clear color, which keeps bloom from greying the stage. Both particle shaders take a `uAudioGlow` uniform.
+  - **Adaptive audio reactivity** (`audioState`): running averages and deviation (EMAs) of bass/mid/high, so loud and quiet songs both react. Wave height and glow follow energy; bass-onset **kick detection** (240 ms refractory) flashes the bloom, kicks particles and punches the camera.
+  - **View crossfade** (`viewFadeRef`) with a camera ease-in when switching views. In 2D, settled sand on nodal lines glows and bouncing sand dims.
   - **Zero-G Hologram Cube (`viewMode === 'zero-g-cube'`)**: Connected 12-edge structural hologram frame + 8 corner node brackets + 6 translucent Fresnel/scanline glass containment walls (`HOLO_FRAME` & `HOLO_GLASS` GLSL shaders with live acoustic wall nodal imprints), zero-gravity levitating 3D cymatics particles + `96,000`-particle GPU 3D volumetric hologram mist, and unrestricted **360° all-angle spherical orbit** (top, underneath, sides, corners, zero gimbal lock).
   - **150,000-Particle GPU 3D Wave Cloud (`GPU_WAVE_CLOUD_COUNT = 150000`)**: Uses custom GLSL Vertex & Fragment Shaders (`THREE.ShaderMaterial`) with static GPU buffers (Halton quasi-random distribution for square plates, Golden-Angle Fibonacci spiral for circular plates). Runs with **0 CPU per-particle loop overhead** per frame.
   - **GPU-Accelerated Cymatics Sand Particles (`45,000`–`180,000` particles)**: CPU computes 2D $(x, y)$ nodal settling via the L1 LUT (uploading only 2 floats per particle), while the GPU Vertex Shader computes 3D wave height $z(x, y, t)$ and topographic elevation color (`Spectrum Topo`, `Cyber Neon`, `Thermal Heat`, `Particle Sync`).
@@ -59,10 +62,24 @@
 ### C. Audio Synthesis, Media & YouTube Engine
 - **[`src/lib/AudioEngine.ts`](./src/lib/AudioEngine.ts):**
   - Web Audio API harmonic synthesizer (`warm`, `sine`, `triangle`, `sawtooth` timbres), 3-Band Master Equalizer (`Low 120 Hz`, `Mid 1 kHz`, `High 7 kHz`), master studio limiter, live microphone pitch detector, and audio/video file analyzer.
+  - `getAudioLevels()` returns bass (30–160 Hz), mid (160–2200 Hz) and high (2200–9000 Hz) levels from whichever analyser is live (media, tab or mic); it feeds the visualizer's reactivity.
 - **[`src/lib/SongHistory.ts`](./src/lib/SongHistory.ts):**
   - Persists the last 5 played YouTube tracks and local audio/video files (using IndexedDB + `localStorage`) for one-click replay.
 - **[`vite.config.ts`](./vite.config.ts) & [`electron/main.mjs`](./electron/main.mjs):**
   - Provides `/api/yt-load`, `/api/yt-recent`, and `/api/yt-audio` endpoints powered by `bin/yt-dlp` with local `.cache/` audio caching.
+  - Both also mount `/api/music/*` from the shared module below. yt-dlp runs with `ytDlpEnv()` (`SSL_CERT_FILE=/etc/ssl/cert.pem`, the macOS system certificates). **Do not** reintroduce `--no-check-certificate`.
+- **[`electron/musicLookup.mjs`](./electron/musicLookup.mjs)** — music search, playlists & Spotify links (shared by dev server and desktop app):
+  - `GET /api/music/lookup?q=` classifies the input and returns one of:
+    - `{kind:'search', query, results}` — song name → YouTube search (`ytsearch8`, ~5 s)
+    - `{kind:'track', track}` — a single YouTube / YouTube Music video link or bare 11-char ID
+    - `{kind:'queue', title, items}` — YouTube / YouTube Music playlist or album (up to 100), or a Spotify track/album/playlist (up to 50)
+  - `GET /api/music/match?title=&artist=&duration=` → best YouTube upload for a Spotify song. Scoring: closeness in length, +25 for a "- Topic" channel, +12 for "audio" in the title, +10 if it contains the song title, −30 for live/cover/remix/sped-up.
+  - **Spotify** is read from public page meta tags (`og:title`, `music:musician_description`, `music:duration`, `music:song` for lists) — no login or API key. Spotify only serves those tags to simple user agents; a full desktop-Chrome UA gets a JS shell, so the module sends `User-Agent: GuruShake/1.0`. If Spotify changes its page markup this is what breaks.
+- **Music UI in [`src/App.tsx`](./src/App.tsx)** (Music & Media card):
+  - One input ("Search a song, or paste a YouTube / Spotify link"). Plain YouTube video links go straight to `handleLoadYoutubeUrl`; everything else goes to `handleMusicInputSubmit` → `/api/music/lookup`.
+  - Search results list with **Play now** (inserts after the current song) and **Add to queue** (starts playing only if the queue was empty or finished).
+  - **Up Next queue** (`queue`, `queueIndex`, `queueTitle`): previous/next, play any row, remove, clear. `playQueueAt()` matches Spotify songs to YouTube lazily, just before they play, and skips unplayable songs. Auto-advance runs from the media-ended callback through `onQueueTrackEndedRef` (avoids stale state); only queue-started tracks advance (`isQueuePlayingRef`).
+  - Styles: `.music-*` classes at the end of `src/styles/index.css`.
 
 ### D. Studio Menu System & Layout
 - **[`src/App.tsx`](./src/App.tsx) & [`src/styles/index.css`](./src/styles/index.css):**
@@ -77,7 +94,32 @@
 
 ---
 
-## 4. Next Steps / Upcoming Roadmap
-1. **Desktop System Audio Loopback ("Listen to PC Audio")**
-2. **Full Gamepad / Steam Deck Controls**
-3. **Steam Build Polish & Steamworks SDK (`steamworks.js`)**
+## 4. Branches & Status (as of 2026-12-11)
+| Branch | What's on it | Status |
+|---|---|---|
+| `main` | Last released state (Steam Electron wrapper, LUT physics, color cycling) | — |
+| `feature/visual-feel` | Commit `d03fbc3`: 3D wave modes, Zero-G cube, wave graph, studio menu, **bloom + audio-reactive visuals** | Local only; included in `feature/music-connect` |
+| `feature/music-connect` | `d03fbc3` + `4f95244`: **music search, YouTube Music & playlist queues, Spotify links** + this handoff | Pushed; PR into `main` opened for review. **Do not merge without the owner's OK.** |
+| `feature/system-audio` | "Listen to Mac Audio" (Electron loopback / Core Audio tap) | Pushed but **rejected by the owner** — too many macOS permissions. Leave unmerged. |
+
+**Workflow the owner wants:** build each feature on its own branch, push to GitHub, review, and merge to `main` only once they like it.
+
+### Testing done on `feature/music-connect`
+- Browser (localhost:5173): song search (8 results); YouTube Music album → 14-song queue; Spotify album → 14-song queue playing with visuals reacting; Next; auto-advance at end of song; add-to-queue while playing doesn't interrupt.
+- Bloom: 60 fps in all views; `npx tsc -b` passes; ESLint count in `App.tsx` unchanged (21 pre-existing issues).
+- **Not yet verified:** `/api/music` in the desktop app (`npm run desktop:dev`) and in the packaged `.app`.
+
+### Gotchas
+- The desktop dev app must be restarted (Ctrl+C, `npm run desktop:dev`) after switching branches; an old instance keeps running old `electron/main.mjs` code.
+- `vite.config.ts` imports `electron/musicLookup.mjs`, so edits to that module need a Vite restart (touching `vite.config.ts` triggers one).
+- Downloading YouTube audio is against YouTube's terms — decide how to handle this before a Steam release.
+- The GitHub CLI (`gh`) isn't installed on this Mac; PRs are opened on github.com.
+
+---
+
+## 5. Next Steps / Upcoming Roadmap
+1. **Verify music connections in the desktop app** and packaged build, then merge `feature/music-connect` if approved.
+2. **Music polish:** remember the queue between launches, show the matched YouTube title for Spotify songs, shuffle/repeat.
+3. **Full Gamepad / Steam Deck Controls**
+4. **Steam Build Polish & Steamworks SDK (`steamworks.js`)**
+5. ~~Desktop System Audio Loopback~~ — built on `feature/system-audio`, rejected (permissions); replaced by direct YouTube / YouTube Music / Spotify connections.
