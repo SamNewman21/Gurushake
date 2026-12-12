@@ -45,6 +45,8 @@
   - Frameless, transparent-alpha WebGL visualizer blending seamlessly into the `#050505` stage.
   - **Bloom & audio-reactive glow**: `EffectComposer` → `RenderPass` → `UnrealBloomPass` (`BLOOM_BASE_STRENGTH = 0.55`, threshold `0.72`). The renderer outputs `LinearSRGBColorSpace` with an explicit `#050505` clear color, which keeps bloom from greying the stage. Both particle shaders take a `uAudioGlow` uniform.
   - **Adaptive audio reactivity** (`audioState`): running averages and deviation (EMAs) of bass/mid/high, so loud and quiet songs both react. Wave height and glow follow energy; bass-onset **kick detection** (240 ms refractory) flashes the bloom, kicks particles and punches the camera.
+  - **Zero-G 3D shapes** (`zeroGShape` prop): Cube, Sphere, Cylinder, Pyramid, Diamond, Torus. Picked from the shape bar under the view switcher, the "3D Shape" grid in the 3D Map card, or **Shift+G** (cycles); saved in `localStorage` (`gurushake_zero_g_shape`). Each non-cube shape gets a Fresnel glass shell + glowing edge lines (`buildShapeFrame`); the cube keeps its seamless manifold frame.
+  - **Zero-G particle physics**: each particle springs toward the nearest nodal surface with a clamped Newton step (`-f·∇f/|∇f|²`), so shells form crisply everywhere instead of a fog; antinodes shake particles (agitation ∝ field²); a slow audio-driven swirl slides particles along their shells; beats pop particles off the surface along its normal; soft walls in shape coordinates; stuck/escaped particles are poured back in. Steps are frame-rate independent (`dt`).
   - **View crossfade** (`viewFadeRef`) with a camera ease-in when switching views. In 2D, settled sand on nodal lines glows and bouncing sand dims.
   - **Zero-G Hologram Cube (`viewMode === 'zero-g-cube'`)**: Connected 12-edge structural hologram frame + 8 corner node brackets + 6 translucent Fresnel/scanline glass containment walls (`HOLO_FRAME` & `HOLO_GLASS` GLSL shaders with live acoustic wall nodal imprints), zero-gravity levitating 3D cymatics particles + `96,000`-particle GPU 3D volumetric hologram mist, and unrestricted **360° all-angle spherical orbit** (top, underneath, sides, corners, zero gimbal lock).
   - **150,000-Particle GPU 3D Wave Cloud (`GPU_WAVE_CLOUD_COUNT = 150000`)**: Uses custom GLSL Vertex & Fragment Shaders (`THREE.ShaderMaterial`) with static GPU buffers (Halton quasi-random distribution for square plates, Golden-Angle Fibonacci spiral for circular plates). Runs with **0 CPU per-particle loop overhead** per frame.
@@ -75,6 +77,10 @@
     - `{kind:'queue', title, items}` — YouTube / YouTube Music playlist or album (up to 100), or a Spotify track/album/playlist (up to 50)
   - `GET /api/music/match?title=&artist=&duration=` → best YouTube upload for a Spotify song. Scoring: closeness in length, +25 for a "- Topic" channel, +12 for "audio" in the title, +10 if it contains the song title, −30 for live/cover/remix/sped-up.
   - **Spotify** is read from public page meta tags (`og:title`, `music:musician_description`, `music:duration`, `music:song` for lists) — no login or API key. Spotify only serves those tags to simple user agents; a full desktop-Chrome UA gets a JS shell, so the module sends `User-Agent: GuruShake/1.0`. If Spotify changes its page markup this is what breaks.
+- **[`src/lib/zeroGShapes.ts`](./src/lib/zeroGShapes.ts)** — Zero-G container shapes:
+  - `mapShape()` maps a point to shape-fitted coordinates (u, v, w) ∈ [-1, 1]³ (spherical, cylindrical, toroidal, or tapered for pyramid/diamond) plus their Jacobian. The cube's Chladni cavity field is evaluated on (u, v, w), so nodal surfaces bend to follow each container; forces use the chain rule. Jacobians are verified against finite differences.
+  - `GLSL_SHAPE_MAP` is the shader twin of `mapShape()` (uniform `uShape`); keep `SHAPE_DIMS` and both maps in sync.
+  - `sampleInsideShape()` / `isInsideShape()` drive spawning, the volumetric mist refill and containment.
 - **Music UI in [`src/App.tsx`](./src/App.tsx)** (Music & Media card):
   - One input ("Search a song, or paste a YouTube / Spotify link"). Plain YouTube video links go straight to `handleLoadYoutubeUrl`; everything else goes to `handleMusicInputSubmit` → `/api/music/lookup`.
   - Search results list with **Play now** (inserts after the current song) and **Add to queue** (starts playing only if the queue was empty or finished).
@@ -100,6 +106,7 @@
 | `main` | Last released state (Steam Electron wrapper, LUT physics, color cycling) | — |
 | `feature/visual-feel` | Commit `d03fbc3`: 3D wave modes, Zero-G cube, wave graph, studio menu, **bloom + audio-reactive visuals** | Local only; included in `feature/music-connect` |
 | `feature/music-connect` | `d03fbc3` + `4f95244`: **music search, YouTube Music & playlist queues, Spotify links** + this handoff | Pushed; PR into `main` opened for review. **Do not merge without the owner's OK.** |
+| `feature/3d-shapes` | Built on `feature/music-connect`: **Zero-G 3D shapes** (sphere, cylinder, pyramid, diamond, torus) + **new Zero-G particle physics** | Pushed for review; merge after `feature/music-connect` |
 | `feature/system-audio` | "Listen to Mac Audio" (Electron loopback / Core Audio tap) | Pushed but **rejected by the owner** — too many macOS permissions. Leave unmerged. |
 
 **Workflow the owner wants:** build each feature on its own branch, push to GitHub, review, and merge to `main` only once they like it.
@@ -108,6 +115,10 @@
 - Browser (localhost:5173): song search (8 results); YouTube Music album → 14-song queue; Spotify album → 14-song queue playing with visuals reacting; Next; auto-advance at end of song; add-to-queue while playing doesn't interrupt.
 - Bloom: 60 fps in all views; `npx tsc -b` passes; ESLint count in `App.tsx` unchanged (21 pre-existing issues).
 - **Not yet verified:** `/api/music` in the desktop app (`npm run desktop:dev`) and in the packaged `.app`.
+
+### Testing done on `feature/3d-shapes`
+- Browser: every shape renders with its frame; shape bar, 3D Map grid and Shift+G all switch shapes; the choice survives a reload.
+- Frame rate with each shape matches the plain 2D view (≈45 fps in a 1440×900 emulated pane); no console errors; `npx tsc -b` passes; no new lint issues.
 
 ### Gotchas
 - The desktop dev app must be restarted (Ctrl+C, `npm run desktop:dev`) after switching branches; an old instance keeps running old `electron/main.mjs` code.
