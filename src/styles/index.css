@@ -5283,3 +5283,28 @@ input[type="range"]:hover::-webkit-slider-thumb {
   color: #00f3ff;
   box-shadow: 0 0 12px rgba(0, 243, 255, 0.2);
 }
+
+.zero-g-shape-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 0.15rem;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* 16 palettes: compact 3-column grid */
+.topo-palette-grid {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.32rem;
+}
+
+.topo-palette-grid .topo-palette-btn {
+  padding: 0.36rem 0.4rem;
+  min-width: 0;
+}
+
+.topo-palette-grid .topo-palette-label {
+  font-size: 0.6rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
