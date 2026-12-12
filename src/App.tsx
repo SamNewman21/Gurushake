@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle, Waves, Compass, Box, Eye, HelpCircle, Search, ListPlus, ListMusic, SkipBack, SkipForward } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle, Waves, Compass, Box, Eye, HelpCircle, Globe, Cylinder, Pyramid, Diamond, Torus, Search, ListPlus, ListMusic, SkipBack, SkipForward } from 'lucide-react'
 
 
 import { CymaticsPlate, type VisualizerViewMode, type TopoColorPalette, type CameraAnglePreset, type WaveProbePoint } from './components/CymaticsPlate'
@@ -8,6 +8,8 @@ import { computeAutoModeL, type WavePropagationMode } from './lib/ChladniEngine'
 import { WelcomePage } from './components/WelcomePage'
 import { audioEngine, type SoundTimbre, type EqPreset } from './lib/AudioEngine'
 import { detectDevicePerformance, type DevicePerformanceProfile } from './lib/devicePerformance'
+import { ZERO_G_SHAPES, isZeroGShape, type ZeroGShape } from './lib/zeroGShapes'
+import { TOPO_PALETTES, isTopoPalette, paletteGradientCss } from './lib/palettes'
 
 // A song from search results, a YouTube / YouTube Music playlist, or a Spotify link.
 // Spotify songs are matched to a YouTube upload (videoId filled in) right before they play.
@@ -19,6 +21,15 @@ interface MusicTrack {
   artist?: string
   duration?: number
   thumbnail?: string
+}
+
+const ZERO_G_SHAPE_ICONS: Record<ZeroGShape, typeof Box> = {
+  cube: Box,
+  sphere: Globe,
+  cylinder: Cylinder,
+  pyramid: Pyramid,
+  diamond: Diamond,
+  torus: Torus,
 }
 
 const formatTrackTime = (sec?: number) => {
@@ -206,7 +217,22 @@ function App() {
   const [waveMode, setWaveMode] = useState<WavePropagationMode>('traveling')
   const [waveAmplitude, setWaveAmplitude] = useState<number>(1.0)
   const [waveSpeed, setWaveSpeed] = useState<number>(1.0)
-  const [topoPalette, setTopoPalette] = useState<TopoColorPalette>('spectrum')
+  const [topoPalette, setTopoPaletteState] = useState<TopoColorPalette>(() => {
+    try {
+      const saved = localStorage.getItem('gurushake_topo_palette')
+      return isTopoPalette(saved) ? saved : 'spectrum'
+    } catch {
+      return 'spectrum'
+    }
+  })
+  const setTopoPalette = (next: TopoColorPalette) => {
+    setTopoPaletteState(next)
+    try {
+      localStorage.setItem('gurushake_topo_palette', next)
+    } catch {
+      // ignore storage errors
+    }
+  }
   const [show3DSurface, setShow3DSurface] = useState<boolean>(true)
   const [show3DWireframe, setShow3DWireframe] = useState<boolean>(true)
   const [show3DContours, setShow3DContours] = useState<boolean>(true)
@@ -294,6 +320,49 @@ function App() {
       return 'square'
     }
   })
+
+  // Zero-G container shape (cube, sphere, cylinder, pyramid, diamond, torus)
+  const [zeroGShape, setZeroGShape] = useState<ZeroGShape>(() => {
+    try {
+      const saved = localStorage.getItem('gurushake_zero_g_shape')
+      return isZeroGShape(saved) ? saved : 'cube'
+    } catch {
+      return 'cube'
+    }
+  })
+
+  const handleSelectZeroGShape = (nextShape: ZeroGShape) => {
+    triggerHaptic(ImpactStyle.Light)
+    setZeroGShape(nextShape)
+    try {
+      localStorage.setItem('gurushake_zero_g_shape', nextShape)
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  // Optional particle swirl along the Zero-G shells (off = patterns hold still)
+  const [zeroGSwirl, setZeroGSwirl] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gurushake_zero_g_swirl') === 'true'
+    } catch {
+      return false
+    }
+  })
+  const handleToggleZeroGSwirl = () => {
+    triggerHaptic(ImpactStyle.Light)
+    setZeroGSwirl((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('gurushake_zero_g_swirl', String(next))
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
+
+  const zeroGShapeLabel = ZERO_G_SHAPES.find((s) => s.id === zeroGShape)?.label ?? 'Cube'
 
   const handleSelectPlateShape = (nextShape: 'square' | 'circle') => {
     triggerHaptic(ImpactStyle.Light)
@@ -419,6 +488,19 @@ function App() {
                 ? 'zero-g-cube'
                 : '2d'
         )
+      } else if ((e.key === 'g' || e.key === 'G') && e.shiftKey) {
+        // Shift+G: cycle the Zero-G shape (and jump into the Zero-G view)
+        setViewMode('zero-g-cube')
+        setZeroGShape((prev) => {
+          const i = ZERO_G_SHAPES.findIndex((s) => s.id === prev)
+          const next = ZERO_G_SHAPES[(i + 1) % ZERO_G_SHAPES.length].id
+          try {
+            localStorage.setItem('gurushake_zero_g_shape', next)
+          } catch {
+            // ignore storage errors
+          }
+          return next
+        })
       } else if (e.key === 'g' || e.key === 'G') {
         setViewMode((prev) => (prev === 'zero-g-cube' ? '3d-hybrid' : 'zero-g-cube'))
       } else if (e.key === '[') {
@@ -2193,7 +2275,7 @@ function App() {
                   }}
                 >
                   {viewMode === 'zero-g-cube'
-                    ? 'ZERO-G CUBE'
+                    ? `ZERO-G ${zeroGShapeLabel.toUpperCase()}`
                     : viewMode === '2d'
                       ? '2D PLATE'
                       : viewMode === '3d-hybrid'
@@ -2208,6 +2290,45 @@ function App() {
 
             {!collapsedCards['card-3d-waves'] && (
               <div className="card-body">
+                {viewMode === 'zero-g-cube' && (
+                  <div className="panel-sub-section" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none', marginBottom: '0.6rem' }}>
+                    <div className="panel-sub-header">
+                      <div className="panel-sub-title">
+                        <Box size={12} style={{ color: '#00f3ff' }} />
+                        <span>3D Shape</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <button
+                          type="button"
+                          onClick={handleToggleZeroGSwirl}
+                          className={`toggle-badge ${zeroGSwirl ? 'active' : ''}`}
+                          style={{ fontSize: '0.52rem', padding: '0.08rem 0.4rem' }}
+                          title="Let particles slowly flow along their shells"
+                        >
+                          {zeroGSwirl ? 'SWIRL ON' : 'SWIRL OFF'}
+                        </button>
+                        <span className="panel-sub-tag">{zeroGShapeLabel.toUpperCase()}</span>
+                      </div>
+                    </div>
+                    <div className="zero-g-shape-grid">
+                      {ZERO_G_SHAPES.map((shape) => {
+                        const ShapeIcon = ZERO_G_SHAPE_ICONS[shape.id]
+                        return (
+                          <button
+                            key={shape.id}
+                            type="button"
+                            className={`zero-g-shape-tile ${zeroGShape === shape.id ? 'active' : ''}`}
+                            onClick={() => handleSelectZeroGShape(shape.id)}
+                            title={`Zero-G ${shape.label}`}
+                          >
+                            <ShapeIcon size={16} />
+                            <span>{shape.label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
                 {/* 1. Wave Propagation Physics Mode */}
                 <div className="panel-sub-section" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
                   <div className="panel-sub-header">
@@ -2292,30 +2413,7 @@ function App() {
                     </span>
                   </div>
                   <div className="topo-palette-grid">
-                    {(
-                      [
-                        {
-                          id: 'spectrum',
-                          label: 'Spectrum Topo',
-                          grad: 'linear-gradient(90deg, #0a1f7a, #00e5ff, #10b981, #f59e0b, #ef4444)'
-                        },
-                        {
-                          id: 'cyber',
-                          label: 'Cyber Neon',
-                          grad: 'linear-gradient(90deg, #120a3a, #00f3ff, #ff0077)'
-                        },
-                        {
-                          id: 'thermal',
-                          label: 'Thermal Heat',
-                          grad: 'linear-gradient(90deg, #14051a, #991b1b, #f59e0b, #fef08a)'
-                        },
-                        {
-                          id: 'particle',
-                          label: 'Particle Sync',
-                          grad: `linear-gradient(90deg, #09090d, ${particleColor}, #ffffff)`
-                        },
-                      ] as const
-                    ).map((pal) => (
+                    {TOPO_PALETTES.map((pal) => (
                       <button
                         key={pal.id}
                         type="button"
@@ -2326,7 +2424,7 @@ function App() {
                         }}
                         className={`topo-palette-btn ${topoPalette === pal.id ? 'active' : ''}`}
                       >
-                        <span className="topo-palette-bar" style={{ background: pal.grad }} />
+                        <span className="topo-palette-bar" style={{ background: paletteGradientCss(pal, particleColor) }} />
                         <span className="topo-palette-label">{pal.label}</span>
                       </button>
                     ))}
@@ -3423,7 +3521,7 @@ function App() {
                 { id: '2d', label: '2D Cymatics', icon: Layers },
                 { id: '3d-hybrid', label: '3D + Sand', icon: Waves },
                 { id: '3d-map', label: '3D Wave', icon: Compass },
-                { id: 'zero-g-cube', label: 'Zero-G Cube', icon: Box },
+                { id: 'zero-g-cube', label: 'Zero-G', icon: ZERO_G_SHAPE_ICONS[zeroGShape] },
                 { id: 'graph', label: 'Wave Graph', icon: Activity },
               ] as const
             ).map((item) => {
@@ -3439,7 +3537,7 @@ function App() {
                   className={`plate-dim-btn ${viewMode === item.id ? 'active' : ''}`}
                   title={
                     item.id === 'zero-g-cube'
-                      ? 'Switch to Zero-Gravity Hologram Cube (Hotkey: G)'
+                      ? 'Switch to Zero-Gravity 3D Shapes (Hotkey: G)'
                       : `Switch to ${item.label} (Hotkey: V)`
                   }
                 >
@@ -3460,6 +3558,39 @@ function App() {
             <span>Info</span>
           </button>
         </div>
+
+        {/* Zero-G container shape picker (only in the Zero-G view) */}
+        {viewMode === 'zero-g-cube' && (
+          <div className="zero-g-shape-bar" onClick={(e) => e.stopPropagation()} role="radiogroup" aria-label="3D shape">
+            {ZERO_G_SHAPES.map((shape) => {
+              const ShapeIcon = ZERO_G_SHAPE_ICONS[shape.id]
+              return (
+                <button
+                  key={shape.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={zeroGShape === shape.id}
+                  className={`zero-g-shape-btn ${zeroGShape === shape.id ? 'active' : ''}`}
+                  onClick={() => handleSelectZeroGShape(shape.id)}
+                  title={`Zero-G ${shape.label} (Shift+G to cycle shapes)`}
+                >
+                  <ShapeIcon size={13} />
+                  <span>{shape.label}</span>
+                </button>
+              )
+            })}
+            <span className="zero-g-shape-divider" />
+            <button
+              type="button"
+              className={`zero-g-shape-btn ${zeroGSwirl ? 'active' : ''}`}
+              onClick={handleToggleZeroGSwirl}
+              title={zeroGSwirl ? 'Swirl on: particles flow along their shells. Click to hold patterns still' : 'Swirl off: patterns hold still. Click to let particles flow along their shells'}
+            >
+              <RotateCw size={12} className={zeroGSwirl ? 'animate-spin-slow' : ''} />
+              <span>Swirl</span>
+            </button>
+          </div>
+        )}
 
         {/* Board & Controls Quick Info Summary Modal */}
         {showBoardInfo && (
@@ -3488,7 +3619,7 @@ function App() {
                     <br />
                     <strong>3D + Sand / 3D Wave:</strong> 150,000-particle 3D traveling wave topography with cymatics sand.
                     <br />
-                    <strong>Zero-G Cube:</strong> Holographic 3D containment box connected by its edge frame where weightless particles levitate into 3D acoustic nodal shells—drag freely to rotate 360° from any angle (including underneath!).
+                    <strong>Zero-G:</strong> Weightless particles levitate into 3D acoustic nodal shells inside a holographic container—pick a Cube, Sphere, Cylinder, Pyramid, Diamond or Torus from the shape bar (or press Shift+G to cycle). Drag freely to rotate 360° from any angle (including underneath!).
                   </p>
                 </div>
 
@@ -3572,6 +3703,8 @@ function App() {
               show3DWireframe={show3DWireframe}
               show3DContours={show3DContours}
               showHoloFrame={showHoloFrame}
+              zeroGShape={zeroGShape}
+              zeroGSwirl={zeroGSwirl}
               cameraPreset={cameraPreset}
               cameraPresetTrigger={cameraPresetTrigger}
               onProbePointChange={setProbePoint}
@@ -3625,10 +3758,10 @@ function App() {
                 triggerHaptic(ImpactStyle.Light)
                 setShowHoloFrame((prev) => !prev)
               }}
-              title={showHoloFrame ? "Hide Hologram Cube Frame" : "Show Hologram Cube Frame"}
+              title={showHoloFrame ? 'Hide Hologram Frame' : 'Show Hologram Frame'}
             >
               <Box size={14} />
-              <span>HOLO BOX</span>
+              <span>HOLO FRAME</span>
             </button>
           ) : (
             <button

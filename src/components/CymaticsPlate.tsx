@@ -5,9 +5,22 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { ChladniEngine, computeAutoModeL, type WavePropagationMode } from '../lib/ChladniEngine'
 import { audioEngine } from '../lib/AudioEngine'
+import {
+  GLSL_SHAPE_MAP,
+  SHAPE_DIMS,
+  ZERO_G_SHAPES,
+  boundedAxes,
+  isInsideShape,
+  mapShape,
+  sampleInsideShape,
+  shapeBounds,
+  shapeToInt,
+  type ZeroGShape,
+} from '../lib/zeroGShapes'
+import { writePaletteStops, type TopoColorPalette } from '../lib/palettes'
 
 export type VisualizerViewMode = '2d' | '3d-hybrid' | '3d-map' | 'zero-g-cube' | 'graph'
-export type TopoColorPalette = 'spectrum' | 'cyber' | 'thermal' | 'particle'
+export type { TopoColorPalette } from '../lib/palettes'
 export type CameraAnglePreset = 'iso' | 'side' | 'top' | 'front' | 'bottom'
 
 export interface WaveProbePoint {
@@ -43,6 +56,8 @@ interface Props {
   show3DWireframe?: boolean
   show3DContours?: boolean
   showHoloFrame?: boolean
+  zeroGShape?: ZeroGShape
+  zeroGSwirl?: boolean
   cameraPreset?: CameraAnglePreset
   cameraPresetTrigger?: number
   onProbePointChange?: (pt: WaveProbePoint | null) => void
@@ -79,12 +94,15 @@ const GLSL_WAVE_COMMON = /* glsl */ `
   uniform float uKRadial;
   uniform float uMaxHeight;
   uniform int uWaveMode;
-  uniform int uPalette;
+  uniform vec3 uStops[5];
   uniform vec3 uBaseColor;
   uniform float uContoursOn;
+  uniform int uShape;
 
   const float PI = 3.141592653589793;
   const float C_SYM = 0.90;
+
+  ${GLSL_SHAPE_MAP}
 
   // Evaluates 2D Chladni standing wave field f(x,y) and 3D traveling wave elevation rawWave in [-1, 1]
   vec2 evaluateWaveField(vec2 p) {
@@ -119,13 +137,15 @@ const GLSL_WAVE_COMMON = /* glsl */ `
     return vec2(rawWave, abs(rawF));
   }
 
-  // Evaluates 3D Zero-Gravity Cubic Cavity acoustic wave field F(x,y,z) for p in [-1, 1]^3
+  // Evaluates the 3D Zero-Gravity cavity acoustic wave field F for p inside the selected container.
+  // The cavity modes run in shape-fitted coordinates q, so nodal surfaces follow the container walls.
   vec2 evaluateCubeField3D(vec3 p) {
-    float cosNX = cos(uN * PI * p.x);
-    float cosMX = cos(uM * PI * p.x);
-    float cosNY = cos(uN * PI * p.y);
-    float cosMY = cos(uM * PI * p.y);
-    float cosLZ = cos(uL * PI * p.z);
+    vec3 q = mapToShape(p);
+    float cosNX = cos(uN * PI * q.x);
+    float cosMX = cos(uM * PI * q.x);
+    float cosNY = cos(uN * PI * q.y);
+    float cosMY = cos(uM * PI * q.y);
+    float cosLZ = cos(uL * PI * q.z);
 
     float xyChladni = cosNX * cosMY - C_SYM * cosMX * cosNY;
     float ortho = cosNX * cosLZ - 0.85 * cosMY * cosLZ + 0.65 * cosNX * cosMY;
@@ -165,52 +185,17 @@ const GLSL_WAVE_COMMON = /* glsl */ `
     float t = clamp(normZ, 0.0, 1.0);
     vec3 col = vec3(0.0);
 
-    if (uPalette == 0) {
-      // Spectrum Topo: Cobalt -> Cyan -> Emerald -> Gold -> Crimson
-      if (t < 0.25) {
-        float k = t * 4.0;
-        col = vec3(0.05 + k * 0.03, 0.12 + k * 0.48, 0.48 + k * 0.48);
-      } else if (t < 0.5) {
-        float k = (t - 0.25) * 4.0;
-        col = vec3(0.08 + k * 0.06, 0.60 + k * 0.35, 0.96 - k * 0.34);
-      } else if (t < 0.75) {
-        float k = (t - 0.5) * 4.0;
-        col = vec3(0.14 + k * 0.84, 0.95 - k * 0.18, 0.62 - k * 0.50);
-      } else {
-        float k = (t - 0.75) * 4.0;
-        col = vec3(0.98 + k * 0.02, 0.77 - k * 0.55, 0.12 + k * 0.48);
-      }
-    } else if (uPalette == 1) {
-      // Cyber Neon: Deep Indigo -> Electric Cyan -> Neon Magenta
-      if (t < 0.5) {
-        float k = t * 2.0;
-        col = vec3(0.08 + k * 0.02, 0.08 + k * 0.84, 0.32 + k * 0.68);
-      } else {
-        float k = (t - 0.5) * 2.0;
-        col = vec3(0.10 + k * 0.90, 0.92 - k * 0.68, 1.0 - k * 0.22);
-      }
-    } else if (uPalette == 2) {
-      // Thermal Heat: Obsidian -> Crimson -> Solar Amber -> White-Gold
-      if (t < 0.35) {
-        float k = t / 0.35;
-        col = vec3(0.12 + k * 0.55, 0.04 + k * 0.08, 0.14 + k * 0.08);
-      } else if (t < 0.7) {
-        float k = (t - 0.35) / 0.35;
-        col = vec3(0.67 + k * 0.31, 0.12 + k * 0.52, 0.22 - k * 0.16);
-      } else {
-        float k = (t - 0.7) / 0.3;
-        col = vec3(0.98 + k * 0.02, 0.64 + k * 0.34, 0.06 + k * 0.72);
-      }
-    } else {
-      // Particle Sync: Tinted from user's selected particle color
-      float energy = abs(t - 0.5) * 2.0;
-      float crestBoost = max(0.0, (t - 0.5) * 1.1);
-      col = uBaseColor * (0.28 + 0.85 * energy) + vec3(crestBoost * 0.42, crestBoost * 0.32, (1.0 - energy) * 0.22);
-    }
+    // 5-stop palette gradient (stops come from src/lib/palettes.ts)
+    float k4 = t * 4.0;
+    if (k4 < 1.0) col = mix(uStops[0], uStops[1], k4);
+    else if (k4 < 2.0) col = mix(uStops[1], uStops[2], k4 - 1.0);
+    else if (k4 < 3.0) col = mix(uStops[2], uStops[3], k4 - 2.0);
+    else col = mix(uStops[3], uStops[4], k4 - 3.0);
 
     if (nodalGlow > 0.01) {
-      float ng = nodalGlow * 0.46;
-      col = mix(col, vec3(0.28, 0.98, 1.0), ng);
+      // Calm nodal lines glow brighter in the palette's own colors
+      float ng = nodalGlow * 0.4;
+      col = mix(col, min(vec3(1.0), col * 1.25 + 0.22), ng);
     }
 
     if (contourGlow > 0.01) {
@@ -301,44 +286,70 @@ const GPU_ZEROG_PARTICLE_VERTEX_SHADER = /* glsl */ `
   uniform float uDpr;
   uniform float uFreqActive;
   varying vec3 vColor;
+  varying float vFade;
 
   ${GLSL_WAVE_COMMON}
 
   void main() {
-    vec3 normPos = clamp(position.xyz, -0.97, 0.97);
+    vec3 normPos = position.xyz;
     vec3 worldPos = normPos * uCubeHalf;
+    // 1 for particles resting on a calm nodal surface, lower for ones still in flight
+    float settled = 1.0;
 
     if (uFreqActive > 0.5) {
       vec2 field = evaluateCubeField3D(normPos);
       float rawWave = field.x;
-      float nodalIntensity = field.y;
-      float nodalGlow = exp(-nodalIntensity * 11.0);
+      float nodalGlow = exp(-field.y * 11.0);
+      settled = mix(0.22, 1.0, exp(-field.y * 7.0));
+      vec3 q = mapToShape(normPos);
 
-      // Subtle 3D acoustic breathing displacement inside cube walls
+      // Subtle 3D acoustic breathing displacement
       vec3 radialDir = length(normPos) > 0.001 ? normalize(normPos) : vec3(0.0, 0.0, 1.0);
-      vec3 displaced = clamp(normPos + radialDir * (rawWave * uMaxHeight * 0.16), -0.97, 0.97);
-      worldPos = displaced * uCubeHalf;
+      worldPos = (normPos + radialDir * (rawWave * uMaxHeight * 0.1)) * uCubeHalf;
 
       float contourGlow = 0.0;
       if (uContoursOn > 0.5) {
         float iso = abs(sin(rawWave * PI * 4.0));
-        if (iso > 0.90) {
-          contourGlow = (iso - 0.90) * 10.0;
-        }
+        if (iso > 0.90) contourGlow = (iso - 0.90) * 10.0;
       }
 
-      float normZ = clamp(0.5 + rawWave * 0.72 + normPos.z * 0.18, 0.0, 1.0);
-      vColor = computeTopoColor(normZ, nodalGlow * 0.85, contourGlow);
+      // Color by layer so each nodal shell reads as its own color:
+      // radial shells for sphere & torus, rings for the cylinder, height bands otherwise
+      float layer = (uShape == 1 || uShape == 5) ? q.z : (uShape == 2 ? q.y : q.z);
+      float t = clamp(0.5 + 0.44 * layer + 0.16 * rawWave, 0.0, 1.0);
+      vColor = computeTopoColor(t, nodalGlow * 0.12, contourGlow);
     } else {
-      // Weightless Zero-G idle hologram float tint
+      // Weightless idle float tint
       float holoMix = 0.35 + 0.35 * (normPos.z * 0.5 + 0.5);
       vColor = mix(uBaseColor, vec3(0.15, 0.92, 1.0), holoMix);
     }
 
     vec4 mvPosition = modelViewMatrix * vec4(worldPos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
+
+    // Depth cue: particles behind the center fade and shrink, so front layers stay readable
+    float centerDepth = -(modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).z;
+    float rel = (-mvPosition.z - centerDepth) / (uCubeHalf * 1.1);
+    float back = smoothstep(-0.9, 0.9, rel);
+    vFade = mix(1.0, 0.36, back) * settled;
+
     float depthScale = clamp(1.95 / max(0.65, -mvPosition.z), 0.65, 2.2);
-    gl_PointSize = uPointSize * uDpr * depthScale;
+    gl_PointSize = uPointSize * uDpr * depthScale * mix(1.12, 0.78, back);
+  }
+`
+
+const GPU_ZEROG_PARTICLE_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uOpacity;
+  uniform float uAudioGlow;
+  varying vec3 vColor;
+  varying float vFade;
+
+  void main() {
+    vec2 uv = gl_PointCoord * 2.0 - 1.0;
+    float rSq = dot(uv, uv);
+    if (rSq > 1.0) discard;
+    float alpha = exp(-rSq * 3.2) * (1.0 - rSq * 0.85);
+    gl_FragColor = vec4(vColor * (0.7 + 0.3 * vFade) * (1.0 + uAudioGlow), alpha * uOpacity * vFade);
   }
 `
 
@@ -477,6 +488,19 @@ const HOLO_GLASS_FRAGMENT_SHADER = /* glsl */ `
   }
 `
 
+// Ultra-light Fresnel glass shell for the curved / slanted Zero-G containers
+const HOLO_SHELL_FRAGMENT_SHADER = /* glsl */ `
+  varying vec3 vLocalPos;
+  varying vec3 vViewNormal;
+  varying vec3 vViewDir;
+
+  void main() {
+    float fresnel = pow(1.0 - abs(dot(normalize(vViewNormal), normalize(vViewDir))), 2.4);
+    vec3 holoTint = vec3(0.08, 0.82, 0.98);
+    gl_FragColor = vec4(holoTint, 0.006 + 0.05 * fresnel);
+  }
+`
+
 function waveModeToInt(mode: WavePropagationMode): number {
   if (mode === 'static') return 4
   if (mode === 'standing') return 1
@@ -485,12 +509,6 @@ function waveModeToInt(mode: WavePropagationMode): number {
   return 0
 }
 
-function paletteToInt(palette: TopoColorPalette): number {
-  if (palette === 'cyber') return 1
-  if (palette === 'thermal') return 2
-  if (palette === 'particle') return 3
-  return 0
-}
 
 /**
  * Builds a sleek, non-pulsating, 100% seamless single-manifold 3D Hologram Cube Frame:
@@ -498,6 +516,144 @@ function paletteToInt(palette: TopoColorPalette): number {
  * - Depth pre-pass + EqualDepth surface pass so transparent corners never ghost or double-overlap
  * - Clean continuous outer & inner hairline edges + subtle static Fresnel containment glass
  */
+/**
+ * Hologram frame for a non-cube Zero-G container: a faint Fresnel glass shell plus
+ * glowing edge lines (great circles, rims, ridges). World units = normalized * CUBE_HALF.
+ */
+function buildShapeFrame(shape: Exclude<ZeroGShape, 'cube'>): { group: THREE.Group; dispose: () => void } {
+  const group = new THREE.Group()
+  const W = CUBE_HALF
+  const d = SHAPE_DIMS
+  const disposables: Array<{ dispose: () => void }> = []
+  const lineVerts: number[] = []
+
+  const circle = (
+    cx: number, cy: number, cz: number,
+    ax: [number, number, number], bx: [number, number, number],
+    radius: number, segments = 96
+  ) => {
+    for (let i = 0; i < segments; i++) {
+      const t0 = (i / segments) * Math.PI * 2
+      const t1 = ((i + 1) / segments) * Math.PI * 2
+      const c0 = Math.cos(t0) * radius, s0 = Math.sin(t0) * radius
+      const c1 = Math.cos(t1) * radius, s1 = Math.sin(t1) * radius
+      lineVerts.push(
+        cx + ax[0] * c0 + bx[0] * s0, cy + ax[1] * c0 + bx[1] * s0, cz + ax[2] * c0 + bx[2] * s0,
+        cx + ax[0] * c1 + bx[0] * s1, cy + ax[1] * c1 + bx[1] * s1, cz + ax[2] * c1 + bx[2] * s1
+      )
+    }
+  }
+  const X: [number, number, number] = [1, 0, 0]
+  const Y: [number, number, number] = [0, 1, 0]
+  const Z: [number, number, number] = [0, 0, 1]
+
+  let glassGeo: THREE.BufferGeometry
+  switch (shape) {
+    case 'sphere': {
+      const R = d.sphereR * W
+      glassGeo = new THREE.SphereGeometry(R, 64, 40)
+      circle(0, 0, 0, X, Y, R) // equator
+      for (const lat of [-0.55, 0.55]) circle(0, 0, R * lat, X, Y, R * Math.sqrt(1 - lat * lat))
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI
+        circle(0, 0, 0, [Math.cos(a), Math.sin(a), 0], Z, R) // meridians
+      }
+      break
+    }
+    case 'cylinder': {
+      const R = d.cylR * W
+      const H = d.cylH * W
+      glassGeo = new THREE.CylinderGeometry(R, R, H * 2, 72, 1, false)
+      glassGeo.rotateX(Math.PI / 2)
+      circle(0, 0, H, X, Y, R)
+      circle(0, 0, -H, X, Y, R)
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2
+        lineVerts.push(Math.cos(a) * R, Math.sin(a) * R, -H, Math.cos(a) * R, Math.sin(a) * R, H)
+      }
+      break
+    }
+    case 'pyramid': {
+      const z0 = d.pyrZ0 * W
+      const z1 = d.pyrZ1 * W
+      const b = W
+      const base: Array<[number, number]> = [[-b, -b], [b, -b], [b, b], [-b, b]]
+      const verts: number[] = []
+      for (let k = 0; k < 4; k++) {
+        const [x0, y0] = base[k]
+        const [x1, y1] = base[(k + 1) % 4]
+        lineVerts.push(x0, y0, z0, x1, y1, z0) // base edge
+        lineVerts.push(x0, y0, z0, 0, 0, z1) // ridge to apex
+        verts.push(x0, y0, z0, x1, y1, z0, 0, 0, z1) // side face
+      }
+      verts.push(-b, -b, z0, b, b, z0, b, -b, z0, -b, -b, z0, -b, b, z0, b, b, z0) // base
+      glassGeo = new THREE.BufferGeometry()
+      glassGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3))
+      glassGeo.computeVertexNormals()
+      break
+    }
+    case 'diamond': {
+      const S = d.diaS * W
+      glassGeo = new THREE.OctahedronGeometry(S, 0)
+      const tips: Array<[number, number, number]> = [[S, 0, 0], [0, S, 0], [-S, 0, 0], [0, -S, 0]]
+      for (let k = 0; k < 4; k++) {
+        const a = tips[k]
+        const b = tips[(k + 1) % 4]
+        lineVerts.push(...a, ...b) // girdle
+        lineVerts.push(...a, 0, 0, S, ...a, 0, 0, -S) // crown & pavilion ridges
+      }
+      break
+    }
+    case 'torus': {
+      const R = d.torR * W
+      const A = d.torA * W
+      glassGeo = new THREE.TorusGeometry(R, A, 40, 128)
+      circle(0, 0, 0, X, Y, R + A, 160) // outer rim
+      circle(0, 0, 0, X, Y, R - A, 120) // inner rim
+      circle(0, 0, A, X, Y, R, 140) // top ridge
+      circle(0, 0, -A, X, Y, R, 140) // bottom ridge
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2
+        const dir: [number, number, number] = [Math.cos(a), Math.sin(a), 0]
+        circle(dir[0] * R, dir[1] * R, 0, dir, Z, A, 48) // tube rings
+      }
+      break
+    }
+  }
+
+  const glassMat = new THREE.ShaderMaterial({
+    vertexShader: HOLO_GLASS_VERTEX_SHADER,
+    fragmentShader: HOLO_SHELL_FRAGMENT_SHADER,
+    transparent: true,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  })
+  const glassMesh = new THREE.Mesh(glassGeo, glassMat)
+  glassMesh.renderOrder = 1
+  group.add(glassMesh)
+
+  const lineGeo = new THREE.BufferGeometry()
+  lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(lineVerts, 3))
+  const lineMat = new THREE.LineBasicMaterial({
+    color: new THREE.Color(0.28, 0.94, 1.0),
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  })
+  const lines = new THREE.LineSegments(lineGeo, lineMat)
+  lines.renderOrder = 6
+  group.add(lines)
+
+  disposables.push(glassGeo, glassMat, lineGeo, lineMat)
+  return {
+    group,
+    dispose: () => {
+      for (const item of disposables) item.dispose()
+    },
+  }
+}
+
 function buildHologramCubeAssembly(): {
   group: THREE.Group
   frameGroup: THREE.Group
@@ -724,6 +880,8 @@ export const CymaticsPlate = ({
   show3DWireframe = true,
   show3DContours = true,
   showHoloFrame = true,
+  zeroGShape = 'cube',
+  zeroGSwirl = false,
   cameraPreset = 'iso',
   cameraPresetTrigger = 0,
   onProbePointChange,
@@ -762,6 +920,9 @@ export const CymaticsPlate = ({
   const show3DWireframeRef = useRef<boolean>(show3DWireframe)
   const show3DContoursRef = useRef<boolean>(show3DContours)
   const showHoloFrameRef = useRef<boolean>(showHoloFrame)
+  const zeroGShapeRef = useRef<ZeroGShape>(zeroGShape)
+  const zeroGShapeAppliedRef = useRef<ZeroGShape | null>(null)
+  const zeroGSwirlRef = useRef<boolean>(zeroGSwirl)
   const wavePhaseRef = useRef<number>(0)
   const autoRotateTimeRef = useRef<number>(0)
   // 0 -> 1 fade-in progress after a view switch (drives the crossfade + camera ease-in)
@@ -858,6 +1019,14 @@ export const CymaticsPlate = ({
   useEffect(() => {
     showHoloFrameRef.current = showHoloFrame
   }, [showHoloFrame])
+
+  useEffect(() => {
+    zeroGShapeRef.current = zeroGShape
+  }, [zeroGShape])
+
+  useEffect(() => {
+    zeroGSwirlRef.current = zeroGSwirl
+  }, [zeroGSwirl])
 
   // Apply Camera Angle Presets (adapts framing distance for Zero-G Cube vs 3D Plate)
   useEffect(() => {
@@ -969,11 +1138,10 @@ export const CymaticsPlate = ({
     if (zeroGGeometryRef.current && zeroGVelRef.current) {
       const pos3D = zeroGGeometryRef.current.attributes.position.array as Float32Array
       const vel3D = zeroGVelRef.current
+      const scratch = new Float64Array(12)
       for (let i = 0; i < particleCount; i++) {
         const idx = i * 3
-        pos3D[idx] = (Math.random() - 0.5) * 1.88
-        pos3D[idx + 1] = (Math.random() - 0.5) * 1.88
-        pos3D[idx + 2] = (Math.random() - 0.5) * 1.88
+        sampleInsideShape(zeroGShapeRef.current, pos3D, idx, scratch)
         vel3D[idx] = (Math.random() - 0.5) * 0.025
         vel3D[idx + 1] = (Math.random() - 0.5) * 0.025
         vel3D[idx + 2] = (Math.random() - 0.5) * 0.025
@@ -1157,10 +1325,11 @@ export const CymaticsPlate = ({
       uKRadial: { value: 6.0 },
       uMaxHeight: { value: 0.27 },
       uWaveMode: { value: waveModeToInt(waveMode) },
-      uPalette: { value: paletteToInt(topoPalette) },
+      uStops: { value: [0, 1, 2, 3, 4].map(() => new THREE.Vector3()) },
       uBaseColor: { value: new THREE.Vector3(baseColorRef.current.r, baseColorRef.current.g, baseColorRef.current.b) },
       uContoursOn: { value: show3DContours ? 1.0 : 0.0 },
       uAudioGlow: { value: 0 },
+      uShape: { value: shapeToInt(zeroGShapeRef.current) },
     }
 
     // =========================================================================
@@ -1331,6 +1500,62 @@ export const CymaticsPlate = ({
     cubeCloudPoints.renderOrder = 2
     holoCube.group.add(cubeCloudPoints)
 
+    // Hologram frames for the other Zero-G containers (the cube keeps its own seamless frame)
+    const shapeFrames = new Map<ZeroGShape, { group: THREE.Group; dispose: () => void }>()
+    for (const { id } of ZERO_G_SHAPES) {
+      if (id === 'cube') continue
+      const frame = buildShapeFrame(id)
+      frame.group.visible = false
+      holoCube.group.add(frame.group)
+      shapeFrames.set(id, frame)
+    }
+
+    // Scratch buffers for shape mapping (avoid per-particle allocations)
+    const shapeJ = new Float64Array(12)
+    const shapeScratch = new Float64Array(12)
+
+    // Density limiter: a coarse 3D grid of particle counts (previous frame) so bright
+    // clumps where several nodal surfaces cross get thinned out instead of whiting out
+    const DENSITY_GRID = 22
+    const DENSITY_HALF = 1.25
+    const densityScale = DENSITY_GRID / (DENSITY_HALF * 2)
+    let densityPrev = new Uint16Array(DENSITY_GRID * DENSITY_GRID * DENSITY_GRID)
+    let densityNext = new Uint16Array(DENSITY_GRID * DENSITY_GRID * DENSITY_GRID)
+    let densityCap = 65535
+    const densityCell = (x: number, y: number, z: number) => {
+      let ix = ((x + DENSITY_HALF) * densityScale) | 0
+      let iy = ((y + DENSITY_HALF) * densityScale) | 0
+      let iz = ((z + DENSITY_HALF) * densityScale) | 0
+      if (ix < 0) ix = 0
+      else if (ix >= DENSITY_GRID) ix = DENSITY_GRID - 1
+      if (iy < 0) iy = 0
+      else if (iy >= DENSITY_GRID) iy = DENSITY_GRID - 1
+      if (iz < 0) iz = 0
+      else if (iz >= DENSITY_GRID) iz = DENSITY_GRID - 1
+      return (iz * DENSITY_GRID + iy) * DENSITY_GRID + ix
+    }
+
+    // Refill the volumetric mist evenly inside a container (Halton points, rejection sampled)
+    const fillCloudForShape = (shape: ZeroGShape) => {
+      const [bx, by, bz] = shapeBounds(shape)
+      let j = 1
+      for (let i = 0; i < GPU_CUBE_CLOUD_COUNT; i++) {
+        let placed = false
+        for (let tries = 0; tries < 80 && !placed; tries++, j++) {
+          const x = (halton(j, 2) * 2 - 1) * bx
+          const y = (halton(j, 3) * 2 - 1) * by
+          const z = (halton(j, 5) * 2 - 1) * bz
+          if (isInsideShape(shape, x, y, z, shapeScratch, 0.96)) {
+            cubeCloudPos[i * 3] = x
+            cubeCloudPos[i * 3 + 1] = y
+            cubeCloudPos[i * 3 + 2] = z
+            placed = true
+          }
+        }
+      }
+      cubeCloudGeo.attributes.position.needsUpdate = true
+    }
+
     // 4B. Zero-Gravity Levitating Acoustic Particles (3D position & velocity in [-1, 1]^3)
     const zeroGGeo = new THREE.BufferGeometry()
     const pos3DArray = new Float32Array(particleCount * 3)
@@ -1352,13 +1577,13 @@ export const CymaticsPlate = ({
 
     const zeroGShaderMat = new THREE.ShaderMaterial({
       vertexShader: GPU_ZEROG_PARTICLE_VERTEX_SHADER,
-      fragmentShader: GPU_PARTICLE_FRAGMENT_SHADER,
+      fragmentShader: GPU_ZEROG_PARTICLE_FRAGMENT_SHADER,
       uniforms: {
         ...sharedUniforms,
         uCubeHalf: { value: CUBE_HALF },
-        uPointSize: { value: 2.35 },
+        uPointSize: { value: 2.1 },
         uDpr: { value: dpr },
-        uOpacity: { value: 0.88 },
+        uOpacity: { value: 0.82 },
         uFreqActive: { value: frequency > 0 ? 1.0 : 0.0 },
       },
       transparent: true,
@@ -1486,25 +1711,47 @@ export const CymaticsPlate = ({
       sharedUniforms.uKRadial.value = kRadial
       sharedUniforms.uMaxHeight.value = maxWaveHeight
       sharedUniforms.uWaveMode.value = waveModeToInt(waveModeRef.current)
-      sharedUniforms.uPalette.value = paletteToInt(topoPaletteRef.current)
+      writePaletteStops(topoPaletteRef.current, baseColorRef.current, sharedUniforms.uStops.value)
       sharedUniforms.uBaseColor.value.set(
         baseColorRef.current.r,
         baseColorRef.current.g,
         baseColorRef.current.b
       )
       sharedUniforms.uContoursOn.value = show3DContoursRef.current ? 1.0 : 0.0
-      sharedUniforms.uAudioGlow.value = audioEnergy * 0.35 + beatFlash * 0.55
-      bloomPass.strength = BLOOM_BASE_STRENGTH + audioEnergy * 0.35 + beatFlash * 0.6
+      // Zero-G stacks many layers in depth, so it gets gentler glow to keep patterns readable
+      const glowScale = isZeroGCube ? 0.5 : 1.0
+      sharedUniforms.uAudioGlow.value = (audioEnergy * 0.35 + beatFlash * 0.55) * glowScale
+      bloomPass.strength = BLOOM_BASE_STRENGTH * (isZeroGCube ? 0.6 : 1.0) + (audioEnergy * 0.35 + beatFlash * 0.6) * glowScale
 
-      // Beat kicks the particles: sand hops off the plate, cube particles scatter
+      // Beat kicks the particles: sand hops off the plate; Zero-G particles pop off their
+      // nodal surfaces (applied inside the Zero-G physics loop below) and then resettle
+      let zeroGBeatKick = 0
       if (beatHit > 0 && freq > 0) {
         transitionBoost.current = Math.max(transitionBoost.current, 0.35 * beatHit)
-        const kick = 0.012 * beatHit
         if (isZeroGCube) {
-          for (let i = 0; i < particleCount * 3; i++) vel3DArray[i] += (Math.random() - 0.5) * kick
+          zeroGBeatKick = 0.02 * beatHit
         } else {
+          const kick = 0.012 * beatHit
           for (let i = 0; i < particleCount * 2; i++) velArray[i] += (Math.random() - 0.5) * kick
         }
+      }
+
+      // Apply a newly selected Zero-G container: refit the mist and pour particles into it
+      if (zeroGShapeAppliedRef.current !== zeroGShapeRef.current) {
+        const shape = zeroGShapeRef.current
+        zeroGShapeAppliedRef.current = shape
+        sharedUniforms.uShape.value = shapeToInt(shape)
+        fillCloudForShape(shape)
+        const pos3D = zeroGGeo.attributes.position.array as Float32Array
+        for (let i = 0; i < particleCount; i++) {
+          const idx = i * 3
+          sampleInsideShape(shape, pos3D, idx, shapeScratch)
+          vel3DArray[idx] = (Math.random() - 0.5) * 0.01
+          vel3DArray[idx + 1] = (Math.random() - 0.5) * 0.01
+          vel3DArray[idx + 2] = (Math.random() - 0.5) * 0.01
+        }
+        zeroGGeo.attributes.position.needsUpdate = true
+        if (freq > 0) transitionBoost.current = 1.0
       }
 
       if (transitionBoost.current > 0 && isPlayingRef.current) {
@@ -1519,12 +1766,16 @@ export const CymaticsPlate = ({
         particles.visible = false
         waveGroup.visible = false
 
-        holoCube.frameGroup.visible = showHoloFrameRef.current
+        const activeShape = zeroGShapeRef.current
+        holoCube.frameGroup.visible = showHoloFrameRef.current && activeShape === 'cube'
+        for (const [id, frame] of shapeFrames) {
+          frame.group.visible = showHoloFrameRef.current && id === activeShape
+        }
         holoCube.axesInnerGroup.visible = show3DWireframeRef.current
 
         cubeCloudPoints.visible = freq > 0 && show3DSurfaceRef.current
         zeroGShaderMat.uniforms.uFreqActive.value = freq > 0 ? 1.0 : 0.0
-        zeroGShaderMat.uniforms.uOpacity.value = freq > 0 ? 0.88 : 0.58
+        zeroGShaderMat.uniforms.uOpacity.value = freq > 0 ? 0.82 : 0.55
 
         if (isPlayingRef.current) {
           const pos3D = zeroGGeo.attributes.position.array as Float32Array
@@ -1541,103 +1792,221 @@ export const CymaticsPlate = ({
             }
           }
 
+          const shape = zeroGShapeRef.current
+          const axes = boundedAxes(shape)
+          const J = shapeJ
+          // Frame-rate independent step (1 = one 60 fps frame)
+          const step = Math.min(3, Math.max(0.25, dt * 60))
+
           if (freq > 0) {
             const boost = transitionBoost.current
-            const physicsScale = Math.pow(Math.max(35, freq) / 200, 0.32)
-            const damping = 0.82
-            const accelScale = (0.0033 + boost * 0.0075) * physicsScale
+            const energy = Math.min(1.5, audioEnergy)
+            const damp = Math.pow(0.86, step)
+            // Spring toward the nearest nodal surface (Newton step), so shells form crisply everywhere
+            const pull = (0.06 + boost * 0.03) * step
+            const maxStep = 0.045
+            // Real cymatics: vibrating regions (antinodes) throw particles around; nodes stay calm
+            const agitate = (0.0028 + energy * 0.005 + boost * 0.008) * Math.sqrt(step)
+            const calmJitter = 0.00012 * Math.sqrt(step)
+            // Optional slow swirl that slides particles along their shells (faster with louder music)
+            const flow = zeroGSwirlRef.current ? (0.0012 + energy * 0.004) * (1 - damp) : 0
+            const hasAxis = shape === 'sphere' || shape === 'cylinder'
+            const densityChance = 0.02 * step
+            densityNext.fill(0)
+            const beatKick = zeroGBeatKick
+            const respawnChance = 0.002 * step
 
-            // Gentle 3D zero-gravity recirculation so nodal shells stay evenly populated
-            const recircCount = Math.max(12, Math.floor(particleCount * 0.0012))
-            for (let r = 0; r < recircCount; r++) {
-              const pIdx = Math.floor(Math.random() * particleCount) * 3
+            for (let i = 0; i < particleCount; i++) {
+              const idx = i * 3
+              const x = pos3D[idx]
+              const y = pos3D[idx + 1]
+              const z = pos3D[idx + 2]
+
+              mapShape(shape, x, y, z, J)
+              const cu = J[0]
+              const cv = J[1]
+              const cw = J[2]
+
+              // Escaped the container: pour it back in
               if (
-                Math.abs(pos3D[pIdx]) > 0.91 ||
-                Math.abs(pos3D[pIdx + 1]) > 0.91 ||
-                Math.abs(pos3D[pIdx + 2]) > 0.91
+                (axes & 1 && (cu > 0.99 || cu < -0.99)) ||
+                (axes & 2 && (cv > 0.99 || cv < -0.99)) ||
+                (axes & 4 && (cw > 0.99 || cw < -0.99))
               ) {
-                pos3D[pIdx] = (Math.random() - 0.5) * 1.76
-                pos3D[pIdx + 1] = (Math.random() - 0.5) * 1.76
-                pos3D[pIdx + 2] = (Math.random() - 0.5) * 1.76
-                vel3DArray[pIdx] = 0
-                vel3DArray[pIdx + 1] = 0
-                vel3DArray[pIdx + 2] = 0
+                sampleInsideShape(shape, pos3D, idx, shapeScratch)
+                vel3DArray[idx] = 0
+                vel3DArray[idx + 1] = 0
+                vel3DArray[idx + 2] = 0
+                continue
               }
-            }
 
-            for (let i = 0; i < particleCount; i++) {
-              const idx = i * 3
-              let x = pos3D[idx]
-              let y = pos3D[idx + 1]
-              let z = pos3D[idx + 2]
+              const res = engine.getFieldAndGradient3D(cu, cv, cw)
+              const fval = res.f
+              const inten = res.intensity
 
-              const { intensity, dx, dy, dz } = engine.getFieldAndGradient3D(x, y, z)
+              // Thin out over-crowded cells (bright clumps) and the polar axis seam of round shapes
+              const cell = densityCell(x, y, z)
+              const crowd = densityPrev[cell]
+              const onAxis = hasAxis && x * x + y * y < 0.0036
+              if (
+                (onAxis && Math.random() < 0.3) ||
+                (crowd > densityCap && Math.random() < densityChance * (1 - densityCap / crowd))
+              ) {
+                sampleInsideShape(shape, pos3D, idx, shapeScratch)
+                vel3DArray[idx] = 0
+                vel3DArray[idx + 1] = 0
+                vel3DArray[idx + 2] = 0
+                continue
+              }
+              if (densityNext[cell] < 65535) densityNext[cell]++
 
-              let ax = -accelScale * dx
-              let ay = -accelScale * dy
-              let az = -accelScale * dz
+              // Particles stuck on an antinode peak (where the field is flat) get recycled
+              if (inten > 0.62 && Math.random() < respawnChance) {
+                sampleInsideShape(shape, pos3D, idx, shapeScratch)
+                vel3DArray[idx] *= 0.2
+                vel3DArray[idx + 1] *= 0.2
+                vel3DArray[idx + 2] *= 0.2
+                continue
+              }
 
-              // Soft containment field near inner hologram walls
-              const absX = Math.abs(x)
-              const absY = Math.abs(y)
-              const absZ = Math.abs(z)
-              if (absX > 0.88) ax -= Math.sign(x) * (absX - 0.88) * 0.038
-              if (absY > 0.88) ay -= Math.sign(y) * (absY - 0.88) * 0.038
-              if (absZ > 0.88) az -= Math.sign(z) * (absZ - 0.88) * 0.038
+              // G = f·∇f in real space (chain rule through the shape map)
+              const gu = res.dx
+              const gv = res.dy
+              const gw = res.dz
+              const Gx = gu * J[3] + gv * J[6] + gw * J[9]
+              const Gy = gu * J[4] + gv * J[7] + gw * J[10]
+              const Gz = gu * J[5] + gv * J[8] + gw * J[11]
+              const G2 = Gx * Gx + Gy * Gy + Gz * Gz + 1e-12
 
-              let vx = vel3DArray[idx] * damping + ax
-              let vy = vel3DArray[idx + 1] * damping + ay
-              let vz = vel3DArray[idx + 2] * damping + az
+              // Newton step to the nodal surface f = 0: length |f| / |∇f|
+              const kN = -(fval * fval) / G2
+              let sx = Gx * kN
+              let sy = Gy * kN
+              let sz = Gz * kN
+              const sl2 = sx * sx + sy * sy + sz * sz
+              if (sl2 > maxStep * maxStep) {
+                const sc = maxStep / Math.sqrt(sl2)
+                sx *= sc
+                sy *= sc
+                sz *= sc
+              }
 
-              // Acoustic agitation at antinodes + subtle weightless micro-drift on nodes
-              const shimmer = (0.00009 + 0.00058 * Math.min(1.0, intensity)) * physicsScale
-              vx += (Math.random() - 0.5) * shimmer
-              vy += (Math.random() - 0.5) * shimmer
-              vz += (Math.random() - 0.5) * shimmer
+              const invG = 1 / Math.sqrt(G2)
+              const nx = Gx * invG
+              const ny = Gy * invG
+              const nz = Gz * invG
 
-              x += vx
-              y += vy
-              z += vz
+              let vx = vel3DArray[idx] * damp + sx * pull
+              let vy = vel3DArray[idx + 1] * damp + sy * pull
+              let vz = vel3DArray[idx + 2] * damp + sz * pull
 
-              if (x > 0.95) { x = 0.95; vx *= -0.35 }
-              else if (x < -0.95) { x = -0.95; vx *= -0.35 }
-              if (y > 0.95) { y = 0.95; vy *= -0.35 }
-              else if (y < -0.95) { y = -0.95; vy *= -0.35 }
-              if (z > 0.95) { z = 0.95; vz *= -0.35 }
-              else if (z < -0.95) { z = -0.95; vz *= -0.35 }
+              // Swirl around the vertical axis, projected onto the shell's tangent plane
+              const fx = -y * flow
+              const fy = x * flow
+              const fd = fx * nx + fy * ny
+              vx += fx - fd * nx
+              vy += fy - fd * ny
+              vz -= fd * nz
+
+              const shake = calmJitter + agitate * inten * inten
+              vx += (Math.random() - 0.5) * shake
+              vy += (Math.random() - 0.5) * shake
+              vz += (Math.random() - 0.5) * shake
+
+              if (beatKick > 0) {
+                const b = (Math.random() * 2 - 1) * beatKick
+                vx += nx * b
+                vy += ny * b
+                vz += nz * b
+              }
+
+              // Soft walls: push back near the container and bounce outward motion
+              for (let a = 0; a < 3; a++) {
+                if (!(axes & (1 << a))) continue
+                const c = J[a]
+                const ac = c < 0 ? -c : c
+                if (ac < 0.86) continue
+                const gx = J[3 + a * 3]
+                const gy = J[4 + a * 3]
+                const gz = J[5 + a * 3]
+                const g2 = gx * gx + gy * gy + gz * gz + 1e-12
+                const sign = c < 0 ? -1 : 1
+                const push = (-sign * (ac - 0.86) * 0.12) / g2
+                vx += gx * push
+                vy += gy * push
+                vz += gz * push
+                if (ac > 0.93) {
+                  const vd = (vx * gx + vy * gy + vz * gz) / g2
+                  if (vd * sign > 0) {
+                    vx -= 1.5 * vd * gx
+                    vy -= 1.5 * vd * gy
+                    vz -= 1.5 * vd * gz
+                  }
+                }
+              }
 
               vel3DArray[idx] = vx
               vel3DArray[idx + 1] = vy
               vel3DArray[idx + 2] = vz
-              pos3D[idx] = x
-              pos3D[idx + 1] = y
-              pos3D[idx + 2] = z
+              pos3D[idx] = x + vx * step
+              pos3D[idx + 1] = y + vy * step
+              pos3D[idx + 2] = z + vz * step
             }
+            // Swap density grids. Cap = 2.2x the crowding a typical particle sees (count-weighted
+            // mean), so shells stay intact and only true clumps (where shells cross) get thinned
+            let sumV = 0
+            let sumV2 = 0
+            for (let c = 0; c < densityNext.length; c++) {
+              const v = densityNext[c]
+              sumV += v
+              sumV2 += v * v
+            }
+            densityCap = sumV > 0 ? Math.max(12, (sumV2 / sumV) * 2.6) : 65535
+            const tmp = densityPrev
+            densityPrev = densityNext
+            densityNext = tmp
           } else {
-            // Pure Zero-Gravity Free Float when Frequency = 0 Hz (weightless drift inside the cube!)
+            // Pure Zero-Gravity free float when Frequency = 0 Hz (weightless drift inside the container)
+            const damp = Math.pow(0.994, step)
             for (let i = 0; i < particleCount; i++) {
               const idx = i * 3
-              let vx = vel3DArray[idx] * 0.994 + (Math.random() - 0.5) * 0.00016
-              let vy = vel3DArray[idx + 1] * 0.994 + (Math.random() - 0.5) * 0.00016
-              let vz = vel3DArray[idx + 2] * 0.994 + (Math.random() - 0.5) * 0.00016
+              const x = pos3D[idx]
+              const y = pos3D[idx + 1]
+              const z = pos3D[idx + 2]
+              let vx = vel3DArray[idx] * damp + (Math.random() - 0.5) * 0.00016
+              let vy = vel3DArray[idx + 1] * damp + (Math.random() - 0.5) * 0.00016
+              let vz = vel3DArray[idx + 2] * damp + (Math.random() - 0.5) * 0.00016
 
-              let x = pos3D[idx] + vx
-              let y = pos3D[idx + 1] + vy
-              let z = pos3D[idx + 2] + vz
-
-              if (x > 0.94) { x = 0.94; vx = -Math.abs(vx) * 0.85 }
-              else if (x < -0.94) { x = -0.94; vx = Math.abs(vx) * 0.85 }
-              if (y > 0.94) { y = 0.94; vy = -Math.abs(vy) * 0.85 }
-              else if (y < -0.94) { y = -0.94; vy = Math.abs(vy) * 0.85 }
-              if (z > 0.94) { z = 0.94; vz = -Math.abs(vz) * 0.85 }
-              else if (z < -0.94) { z = -0.94; vz = Math.abs(vz) * 0.85 }
+              mapShape(shape, x, y, z, J)
+              let escaped = false
+              for (let a = 0; a < 3; a++) {
+                if (!(axes & (1 << a))) continue
+                const c = J[a]
+                const ac = c < 0 ? -c : c
+                if (ac > 0.99) escaped = true
+                if (ac < 0.9) continue
+                const gx = J[3 + a * 3]
+                const gy = J[4 + a * 3]
+                const gz = J[5 + a * 3]
+                const g2 = gx * gx + gy * gy + gz * gz + 1e-12
+                const vd = (vx * gx + vy * gy + vz * gz) / g2
+                if (vd * c > 0) {
+                  vx -= 1.85 * vd * gx
+                  vy -= 1.85 * vd * gy
+                  vz -= 1.85 * vd * gz
+                }
+              }
+              if (escaped) {
+                sampleInsideShape(shape, pos3D, idx, shapeScratch)
+                continue
+              }
 
               vel3DArray[idx] = vx
               vel3DArray[idx + 1] = vy
               vel3DArray[idx + 2] = vz
-              pos3D[idx] = x
-              pos3D[idx + 1] = y
-              pos3D[idx + 2] = z
+              pos3D[idx] = x + vx * step
+              pos3D[idx + 1] = y + vy * step
+              pos3D[idx + 2] = z + vz * step
             }
           }
           zeroGGeo.attributes.position.needsUpdate = true
@@ -1902,6 +2271,7 @@ export const CymaticsPlate = ({
       cubeCloudGeo.dispose()
       cubeCloudMat.dispose()
       holoCube.dispose()
+      for (const frame of shapeFrames.values()) frame.dispose()
       axisGeo.dispose()
       axisMat.dispose()
       probeGeo.dispose()
