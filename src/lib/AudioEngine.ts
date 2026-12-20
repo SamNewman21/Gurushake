@@ -560,7 +560,7 @@ export class AudioEngine {
       this.tabSource = this.ctx.createMediaStreamSource(stream);
       this.tabAnalyserNode = this.ctx.createAnalyser();
       this.tabAnalyserNode.fftSize = 2048;
-      this.tabAnalyserNode.smoothingTimeConstant = 0.75;
+      this.tabAnalyserNode.smoothingTimeConstant = 0.58;
 
       // Route tab audio into the analyser.
       // When capturing the current tab (e.g. embedded YouTube IFrame Player), route through a 0-gain node
@@ -624,7 +624,7 @@ export class AudioEngine {
             lastKnownGoodPitch = Math.round(lastKnownGoodPitch * (1 - smoothing) + pitch * smoothing);
           }
 
-          if (now - lastUpdateTime >= 90) {
+          if (now - lastUpdateTime >= 45) {
             lastUpdateTime = now;
             onPitchDetected(lastKnownGoodPitch, energy);
           }
@@ -635,7 +635,7 @@ export class AudioEngine {
               lastKnownGoodPitch = 0;
               onPitchDetected(0, 0);
             }
-          } else if (lastKnownGoodPitch > 0 && now - lastUpdateTime >= 90) {
+          } else if (lastKnownGoodPitch > 0 && now - lastUpdateTime >= 45) {
             onPitchDetected(lastKnownGoodPitch, energy);
           }
         }
