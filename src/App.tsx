@@ -662,7 +662,7 @@ function App() {
   }
 
   // Categorized Studio Menu Card Layout (Left & Right Sidebars with Tabbed Filtering)
-  const DEFAULT_LEFT_CARDS = ['card-freq', 'card-yt']
+  const DEFAULT_LEFT_CARDS = ['card-yt', 'card-freq']
   const DEFAULT_RIGHT_CARDS = ['card-3d-waves', 'card-color', 'card-presets', 'card-volume']
   const leftCardOrder =
     leftMenuTab === 'frequency'
@@ -1214,6 +1214,12 @@ function App() {
     setIsVideoMinimized(false)
     setYoutubeUrl('')
     setSongHistory((prev) => recordYoutubeSong(prev, videoId, cleanTitle, 0))
+
+    // Automatically prompt 1-click current-tab audio sync on first YouTube play
+    // so patterns react in real time immediately (subsequent songs stay synced automatically).
+    if (!isTabAudioActive && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
+      void handleToggleTabAudio(true)
+    }
   }
 
   // Plays queue[index]; Spotify songs are matched to YouTube audio first.
@@ -4133,23 +4139,6 @@ function App() {
                 cymaticsCanvasRef.current = canvas
               }}
             />
-          )}
-
-          {/* Subtle Live Frequency & Mode HUD (especially useful in Zen mode) */}
-          {viewMode !== 'graph' && (
-            <div className="stage-live-hud" aria-hidden="true">
-              <span className={`stage-hud-dot ${isTabAudioActive || isMicEnabled || isMediaPlaying || isAudioEnabled ? 'is-live' : ''}`} />
-              <span className="stage-hud-freq">{resonantFrequency} Hz</span>
-              <span className="stage-hud-sep">·</span>
-              <span className="stage-hud-note">{getNoteName(resonantFrequency)}</span>
-              <span className="stage-hud-sep">·</span>
-              <span className="stage-hud-modes">({n}, {m})</span>
-              {(isTabAudioActive || isMicEnabled || isMediaPlaying || isAudioEnabled) && (
-                <span className="stage-hud-source">
-                  {isTabAudioActive ? 'TAB' : isMicEnabled ? 'MIC' : isMediaPlaying ? 'MEDIA' : 'TONE'}
-                </span>
-              )}
-            </div>
           )}
 
           {/* Full Screen Drag Overlay */}
