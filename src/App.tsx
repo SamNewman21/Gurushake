@@ -5,6 +5,13 @@ const IS_PUBLIC_WEB = import.meta.env.VITE_PUBLIC_WEB === 'true'
 const RAW_DONATE_URL = (import.meta.env.VITE_DONATE_URL || '').trim()
 const SAFE_DONATE_URL = /^https:\/\//i.test(RAW_DONATE_URL) ? RAW_DONATE_URL : ''
 
+function extractPublicYouTubeId(raw: string): string | null {
+  const text = raw.trim()
+  if (/^[a-zA-Z0-9_-]{11}$/.test(text) && !/\s/.test(text)) return text
+  const match = text.match(/^.*(?:youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=|shorts\/)([a-zA-Z0-9_-]{11})(?:[&#?].*)?$/)
+  return match ? match[1] : null
+}
+
 
 import { CymaticsPlate, type VisualizerViewMode, type TopoColorPalette, type CameraAnglePreset, type WaveProbePoint } from './components/CymaticsPlate'
 import { DesmosWaveGraph } from './components/DesmosWaveGraph'
@@ -1188,6 +1195,27 @@ function App() {
     return data
   }
 
+  // Plays a YouTube video legally via the official YouTube IFrame Player in public web mode.
+  const handlePlayPublicYouTube = (videoId: string, title?: string) => {
+    if (isAudioEnabled) {
+      setIsAudioEnabled(false)
+      audioEngine.stop()
+    }
+    if (isMediaActive) {
+      audioEngine.stopMedia()
+      setIsMediaActive(false)
+      setIsMediaPlaying(false)
+    }
+    const cleanTitle = title || 'YouTube Video'
+    setYtError(null)
+    setYoutubeVideoId(videoId)
+    setMediaFileName(cleanTitle)
+    setIsVideoFile(false)
+    setIsVideoMinimized(false)
+    setYoutubeUrl('')
+    setSongHistory((prev) => recordYoutubeSong(prev, videoId, cleanTitle, 0))
+  }
+
   // Plays queue[index]; Spotify songs are matched to YouTube audio first.
   // Unplayable songs are skipped so a playlist keeps going.
   const playQueueAt = async (list: MusicTrack[], index: number): Promise<void> => {
@@ -1195,6 +1223,13 @@ function App() {
     setQueueIndex(index)
     const track = list[index]
     let videoId = track.videoId
+
+    if (IS_PUBLIC_WEB) {
+      if (videoId) {
+        handlePlayPublicYouTube(videoId, track.title)
+      }
+      return
+    }
 
     if (!videoId && track.source === 'spotify') {
       setLookupStatus(`Finding “${track.title}” on YouTube…`)
@@ -1271,13 +1306,40 @@ function App() {
 
   // One box for everything: song names, YouTube / YouTube Music links & playlists, Spotify links
   const handleMusicInputSubmit = async () => {
-    if (IS_PUBLIC_WEB) return
     const text = youtubeUrl.trim()
     if (!text) {
-      setYtError('Type a song name or paste a YouTube, YouTube Music or Spotify link')
+      setYtError(IS_PUBLIC_WEB ? 'Search a song or paste a YouTube link' : 'Type a song name or paste a YouTube, YouTube Music or Spotify link')
       return
     }
     setYtError(null)
+
+    if (IS_PUBLIC_WEB) {
+      const directId = extractPublicYouTubeId(text)
+      if (directId) {
+        handlePlayPublicYouTube(directId, 'YouTube Video')
+        return
+      }
+      setIsLookingUp(true)
+      setLookupStatus(`Searching YouTube for “${text}”…`)
+      try {
+        const res = await fetch(`/api/yt-search?q=${encodeURIComponent(text)}`)
+        const data = await res.json()
+        if (!data.success) throw new Error(data.error || 'YouTube search failed')
+        if (data.kind === 'track' && data.track?.videoId) {
+          handlePlayPublicYouTube(data.track.videoId, data.track.title)
+        } else if (data.kind === 'search') {
+          setSearchResults((data.results || []) as MusicTrack[])
+          setSearchQueryLabel(data.query || text)
+          if (!data.results?.length) setYtError(`No embeddable YouTube results for “${text}”`)
+        }
+      } catch (err) {
+        setYtError((err as Error).message || 'YouTube search failed')
+      } finally {
+        setIsLookingUp(false)
+        setLookupStatus(null)
+      }
+      return
+    }
 
     const isPlainYouTubeVideo =
       /(youtube\.com|youtu\.be)\//i.test(text) && !/\/playlist|\/browse\//i.test(text) && !/spotify\.com/i.test(text)
@@ -1331,7 +1393,11 @@ function App() {
     }
 
     if (item.source === 'youtube' && (item.youtubeUrl || item.videoId)) {
-      if (IS_PUBLIC_WEB) return
+      if (IS_PUBLIC_WEB) {
+        const id = item.videoId || extractPublicYouTubeId(item.youtubeUrl || '')
+        if (id) handlePlayPublicYouTube(id, item.title)
+        return
+      }
       await handleLoadYoutubeUrl(item.youtubeUrl || item.videoId)
       return
     }
@@ -1348,7 +1414,7 @@ function App() {
     }
   }
 
-  const handleToggleTabAudio = async () => {
+  const handleToggleTabAudio = async (preferCurrentTab = false) => {
     triggerHaptic(ImpactStyle.Medium)
     setTabAudioError(null)
 
@@ -1361,7 +1427,7 @@ function App() {
     }
 
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
-      setTabAudioError('Tab audio capture works in desktop Chrome, Edge, or Brave. On mobile, use Live Mic or upload an audio file.')
+      setTabAudioError('Tab audio sync works in desktop Chrome, Edge, or Brave. On mobile/Safari, use Live Mic or upload an audio file.')
       return
     }
 
@@ -1391,16 +1457,23 @@ function App() {
         setIsTabAudioActive(false)
         setTabAudioTitle('')
         setDetectedMediaFreq(0)
-      }
+      },
+      undefined,
+      { preferCurrentTab, mutePassthrough: preferCurrentTab }
     )
 
     if (res.success && res.hasAudio) {
       setIsTabAudioActive(true)
-      setTabAudioTitle(res.title || 'Browser Tab Audio')
+      setTabAudioTitle(preferCurrentTab ? 'YouTube Player (This Tab)' : (res.title || 'Browser Tab Audio'))
+      triggerStatusToast('Visualizer synced to live tab audio!')
     } else {
       setIsTabAudioActive(false)
       setTabAudioTitle('')
-      setTabAudioError('No audio track shared. Select a browser tab playing music and enable "Share tab audio".')
+      setTabAudioError(
+        preferCurrentTab
+          ? 'Select the GuruShake tab in Chrome and make sure "Also share tab audio" is toggled ON.'
+          : 'No audio track shared. Pick a Chrome Tab (not Window/Screen) and enable "Also share tab audio".'
+      )
     }
   }
 
@@ -1942,9 +2015,7 @@ function App() {
         )
 
       case 'card-yt': {
-        const visibleSongHistory = IS_PUBLIC_WEB
-          ? songHistory.filter((item) => item.source === 'file')
-          : songHistory
+        const visibleSongHistory = songHistory
         return (
           <section 
             key="card-yt"
@@ -1989,20 +2060,71 @@ function App() {
 
             {!collapsedCards['card-yt'] && (
               <div className="card-body">
-                {IS_PUBLIC_WEB ? (
-                  <div className="tab-audio-capture-box">
+                <form 
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void handleMusicInputSubmit()
+                  }}
+                  className="yt-input-row"
+                >
+                  <input
+                    type="text"
+                    placeholder={IS_PUBLIC_WEB ? 'Search YouTube or paste a YouTube link' : 'Search a song, or paste a YouTube / Spotify link'}
+                    title={IS_PUBLIC_WEB ? 'Search YouTube videos or paste a YouTube link' : 'Song name, YouTube or YouTube Music link / playlist / album, or Spotify track / album / playlist link'}
+                    value={youtubeUrl}
+                    onChange={(e) => {
+                      setYoutubeUrl(e.target.value)
+                      if (ytError) setYtError(null)
+                    }}
+                    className="yt-input"
+                    disabled={isYtLoading || isLookingUp}
+                  />
+                  <button 
+                    type="submit" 
+                    className="yt-load-btn"
+                    disabled={isYtLoading || isLookingUp || !youtubeUrl.trim()}
+                  >
+                    {isYtLoading || isLookingUp ? (
+                      <RefreshCw size={13} className="animate-spin" />
+                    ) : /^https?:|\.com\/|youtu\.be/i.test(youtubeUrl.trim()) || !youtubeUrl.trim() ? (
+                      <Play size={13} />
+                    ) : (
+                      <Search size={13} />
+                    )}
+                    <span>{/^https?:|\.com\/|youtu\.be/i.test(youtubeUrl.trim()) || !youtubeUrl.trim() ? 'LOAD' : 'FIND'}</span>
+                  </button>
+                </form>
+
+                {!IS_PUBLIC_WEB && (
+                  <div className="music-source-hint">
+                    <span>YouTube</span>
+                    <span>YouTube Music</span>
+                    <span>Spotify links</span>
+                  </div>
+                )}
+
+                {IS_PUBLIC_WEB && (
+                  <div className="tab-audio-capture-box" style={{ marginTop: '0.45rem' }}>
                     <button
                       type="button"
-                      onClick={() => void handleToggleTabAudio()}
-                      className={`tab-audio-btn ${isTabAudioActive ? 'active' : ''}`}
+                      onClick={() => void handleToggleTabAudio(Boolean(youtubeVideoId))}
+                      className={`tab-audio-btn ${isTabAudioActive ? 'active' : youtubeVideoId ? 'pulse-sync' : ''}`}
                     >
                       <Monitor size={14} />
-                      <span>{isTabAudioActive ? 'Stop Tab Audio Capture' : 'Listen to YouTube / Spotify Tab'}</span>
+                      <span>
+                        {isTabAudioActive
+                          ? 'Synced to Live Tab Audio (Stop)'
+                          : youtubeVideoId
+                            ? 'Sync Visualizer to YouTube Audio'
+                            : 'Sync Visualizer to Browser Tab Audio'}
+                      </span>
                     </button>
                     <div className="tab-audio-hint">
                       {isTabAudioActive
-                        ? `Capturing: ${tabAudioTitle || 'Browser Tab'}${detectedMediaFreq > 0 ? ` · ♪ ${detectedMediaFreq} Hz` : ''}`
-                        : 'Play music in another browser tab and enable "Share tab audio" — 100% local in your browser.'}
+                        ? `Live: ${tabAudioTitle || 'Tab Audio'}${detectedMediaFreq > 0 ? ` · ♪ ${detectedMediaFreq} Hz` : ''}`
+                        : youtubeVideoId
+                          ? '1 click: choose this GuruShake tab & keep "Share tab audio" ON.'
+                          : 'Search YouTube above, or sync audio from any YouTube / Spotify tab.'}
                     </div>
                     {tabAudioError && (
                       <div className="yt-status-msg yt-status-error" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
@@ -2011,158 +2133,115 @@ function App() {
                       </div>
                     )}
                   </div>
-                ) : (
-                  <>
-                    <form 
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        void handleMusicInputSubmit()
-                      }}
-                      className="yt-input-row"
-                    >
-                      <input
-                        type="text"
-                        placeholder="Search a song, or paste a YouTube / Spotify link"
-                        title="Song name, YouTube or YouTube Music link / playlist / album, or Spotify track / album / playlist link"
-                        value={youtubeUrl}
-                        onChange={(e) => {
-                          setYoutubeUrl(e.target.value)
-                          if (ytError) setYtError(null)
-                        }}
-                        className="yt-input"
-                        disabled={isYtLoading || isLookingUp}
-                      />
-                      <button 
-                        type="submit" 
-                        className="yt-load-btn"
-                        disabled={isYtLoading || isLookingUp || !youtubeUrl.trim()}
-                      >
-                        {isYtLoading || isLookingUp ? (
-                          <RefreshCw size={13} className="animate-spin" />
-                        ) : /^https?:|\.com\/|youtu\.be/i.test(youtubeUrl.trim()) || !youtubeUrl.trim() ? (
-                          <Play size={13} />
-                        ) : (
-                          <Search size={13} />
-                        )}
-                        <span>{/^https?:|\.com\/|youtu\.be/i.test(youtubeUrl.trim()) || !youtubeUrl.trim() ? 'LOAD' : 'FIND'}</span>
+                )}
+
+                {(isYtLoading || isLookingUp) && (
+                  <div className="yt-status-msg yt-status-loading">
+                    <RefreshCw size={12} className="animate-spin" />
+                    <span>{lookupStatus || 'Loading audio…'}</span>
+                  </div>
+                )}
+
+                {/* Search results */}
+                {searchResults && searchResults.length > 0 && (
+                  <div className="music-list music-search-results">
+                    <div className="music-list-header">
+                      <span className="music-list-title">
+                        <Search size={11} /> Results for “{searchQueryLabel}”
+                      </span>
+                      <button type="button" className="music-list-close" onClick={() => setSearchResults(null)} title="Close results">
+                        <X size={12} />
                       </button>
-                    </form>
-
-                    <div className="music-source-hint">
-                      <span>YouTube</span>
-                      <span>YouTube Music</span>
-                      <span>Spotify links</span>
                     </div>
-
-                    {(isYtLoading || isLookingUp) && (
-                      <div className="yt-status-msg yt-status-loading">
-                        <RefreshCw size={12} className="animate-spin" />
-                        <span>{lookupStatus || 'Loading audio…'}</span>
-                      </div>
-                    )}
-
-                    {/* Search results */}
-                    {searchResults && searchResults.length > 0 && (
-                      <div className="music-list music-search-results">
-                        <div className="music-list-header">
-                          <span className="music-list-title">
-                            <Search size={11} /> Results for “{searchQueryLabel}”
+                    {searchResults.map((track) => (
+                      <div key={track.videoId} className="music-row">
+                        {track.thumbnail && <img className="music-row-thumb" src={track.thumbnail} alt="" loading="lazy" />}
+                        <div className="music-row-text">
+                          <span className="music-row-title" title={track.title}>{track.title}</span>
+                          <span className="music-row-sub">
+                            {track.artist}
+                            {track.duration ? ` · ${formatTrackTime(track.duration)}` : ''}
                           </span>
-                          <button type="button" className="music-list-close" onClick={() => setSearchResults(null)} title="Close results">
-                            <X size={12} />
-                          </button>
                         </div>
-                        {searchResults.map((track) => (
-                          <div key={track.videoId} className="music-row">
-                            {track.thumbnail && <img className="music-row-thumb" src={track.thumbnail} alt="" loading="lazy" />}
-                            <div className="music-row-text">
-                              <span className="music-row-title" title={track.title}>{track.title}</span>
-                              <span className="music-row-sub">
-                                {track.artist}
-                                {track.duration ? ` · ${formatTrackTime(track.duration)}` : ''}
-                              </span>
-                            </div>
-                            <button type="button" className="music-row-btn primary" onClick={() => handlePlaySearchResult(track)} title="Play now">
-                              <Play size={12} />
-                            </button>
-                            <button type="button" className="music-row-btn" onClick={() => handleAddToQueue(track)} title="Add to queue">
-                              <ListPlus size={12} />
-                            </button>
-                          </div>
-                        ))}
+                        <button type="button" className="music-row-btn primary" onClick={() => handlePlaySearchResult(track)} title="Play now">
+                          <Play size={12} />
+                        </button>
+                        <button type="button" className="music-row-btn" onClick={() => handleAddToQueue(track)} title="Add to queue">
+                          <ListPlus size={12} />
+                        </button>
                       </div>
-                    )}
+                    ))}
+                  </div>
+                )}
 
-                    {/* Play queue (playlists, albums, Spotify links, queued search results) */}
-                    {queue.length > 0 && (
-                      <div className="music-list music-queue">
-                        <div className="music-list-header">
-                          <span className="music-list-title" title={queueTitle}>
-                            <ListMusic size={11} /> {queueTitle || 'Up Next'} · {queue.length}
-                          </span>
-                          <div className="music-list-actions">
-                            <button
-                              type="button"
-                              className="music-list-close"
-                              onClick={() => void playQueueAt(queue, Math.max(0, queueIndex - 1))}
-                              disabled={queueIndex <= 0 || isYtLoading}
-                              title="Previous song"
-                            >
-                              <SkipBack size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="music-list-close"
-                              onClick={() => void playQueueAt(queue, queueIndex + 1)}
-                              disabled={queueIndex >= queue.length - 1 || isYtLoading}
-                              title="Next song"
-                            >
-                              <SkipForward size={12} />
-                            </button>
-                            <button type="button" className="music-list-close" onClick={handleClearQueue} title="Clear queue">
-                              <Trash2 size={12} />
-                            </button>
+                {/* Play queue (playlists, albums, Spotify links, queued search results) */}
+                {queue.length > 0 && (
+                  <div className="music-list music-queue">
+                    <div className="music-list-header">
+                      <span className="music-list-title" title={queueTitle}>
+                        <ListMusic size={11} /> {queueTitle || 'Up Next'} · {queue.length}
+                      </span>
+                      <div className="music-list-actions">
+                        <button
+                          type="button"
+                          className="music-list-close"
+                          onClick={() => void playQueueAt(queue, Math.max(0, queueIndex - 1))}
+                          disabled={queueIndex <= 0 || isYtLoading}
+                          title="Previous song"
+                        >
+                          <SkipBack size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="music-list-close"
+                          onClick={() => void playQueueAt(queue, queueIndex + 1)}
+                          disabled={queueIndex >= queue.length - 1 || isYtLoading}
+                          title="Next song"
+                        >
+                          <SkipForward size={12} />
+                        </button>
+                        <button type="button" className="music-list-close" onClick={handleClearQueue} title="Clear queue">
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="music-queue-scroll">
+                      {queue.map((track, i) => (
+                        <div
+                          key={`${track.videoId || track.spotifyUrl}-${i}`}
+                          className={`music-row ${i === queueIndex ? 'is-current' : ''}`}
+                          onDoubleClick={() => void playQueueAt(queue, i)}
+                        >
+                          <span className="music-row-index">{i === queueIndex ? <Volume2 size={11} /> : i + 1}</span>
+                          <div className="music-row-text">
+                            <span className="music-row-title" title={track.title}>{track.title}</span>
+                            <span className="music-row-sub">
+                              {track.artist}
+                              {track.duration ? ` · ${formatTrackTime(track.duration)}` : ''}
+                              {track.source === 'spotify' ? ' · Spotify' : ''}
+                            </span>
                           </div>
+                          {i !== queueIndex && (
+                            <>
+                              <button type="button" className="music-row-btn" onClick={() => void playQueueAt(queue, i)} title="Play this song">
+                                <Play size={11} />
+                              </button>
+                              <button type="button" className="music-row-btn" onClick={() => handleRemoveFromQueue(i)} title="Remove from queue">
+                                <X size={11} />
+                              </button>
+                            </>
+                          )}
                         </div>
-                        <div className="music-queue-scroll">
-                          {queue.map((track, i) => (
-                            <div
-                              key={`${track.videoId || track.spotifyUrl}-${i}`}
-                              className={`music-row ${i === queueIndex ? 'is-current' : ''}`}
-                              onDoubleClick={() => void playQueueAt(queue, i)}
-                            >
-                              <span className="music-row-index">{i === queueIndex ? <Volume2 size={11} /> : i + 1}</span>
-                              <div className="music-row-text">
-                                <span className="music-row-title" title={track.title}>{track.title}</span>
-                                <span className="music-row-sub">
-                                  {track.artist}
-                                  {track.duration ? ` · ${formatTrackTime(track.duration)}` : ''}
-                                  {track.source === 'spotify' ? ' · Spotify' : ''}
-                                </span>
-                              </div>
-                              {i !== queueIndex && (
-                                <>
-                                  <button type="button" className="music-row-btn" onClick={() => void playQueueAt(queue, i)} title="Play this song">
-                                    <Play size={11} />
-                                  </button>
-                                  <button type="button" className="music-row-btn" onClick={() => handleRemoveFromQueue(i)} title="Remove from queue">
-                                    <X size={11} />
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-                    {ytError && (
-                      <div className="yt-status-msg yt-status-error" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-                        <X size={12} style={{ flexShrink: 0 }} />
-                        <span>{ytError}</span>
-                      </div>
-                    )}
-                  </>
+                {ytError && (
+                  <div className="yt-status-msg yt-status-error" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
+                    <X size={12} style={{ flexShrink: 0 }} />
+                    <span>{ytError}</span>
+                  </div>
                 )}
 
                 {/* Unified Local File Upload or Active Track Bar */}
@@ -3606,6 +3685,20 @@ function App() {
                 )}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                {IS_PUBLIC_WEB && youtubeVideoId && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void handleToggleTabAudio(true)
+                    }}
+                    className={`stage-sync-pill-btn ${isTabAudioActive ? 'active' : ''}`}
+                    title={isTabAudioActive ? 'Stop syncing YouTube audio' : '1-click sync visualizer to this YouTube player'}
+                  >
+                    <Monitor size={12} />
+                    <span>{isTabAudioActive ? 'SYNCED' : 'SYNC AUDIO'}</span>
+                  </button>
+                )}
                 <span 
                   className="stage-video-badge" 
                   style={{ 
@@ -3638,28 +3731,59 @@ function App() {
               </div>
             </div>
 
-            {/* Interactive Timeline Scrubber & Time Readout (visible both minimized and expanded) */}
-            <div 
-              className="stage-video-timeline-row"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <span className="stage-video-time-text">{formatTime(mediaCurrentTime)}</span>
-              <input 
-                type="range"
-                min="0"
-                max={mediaDuration || 100}
-                step="0.1"
-                value={mediaCurrentTime}
-                onChange={(e) => handleSeekMedia(parseFloat(e.target.value))}
-                className="stage-video-scrubber"
-                aria-label="Seek video timeline"
-              />
-              <span className="stage-video-time-text">{formatTime(mediaDuration)}</span>
-            </div>
+            {/* Interactive Timeline Scrubber & Time Readout (local/desktop media only; YouTube IFrame has native controls) */}
+            {!(IS_PUBLIC_WEB && youtubeVideoId) && (
+              <div 
+                className="stage-video-timeline-row"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="stage-video-time-text">{formatTime(mediaCurrentTime)}</span>
+                <input 
+                  type="range"
+                  min="0"
+                  max={mediaDuration || 100}
+                  step="0.1"
+                  value={mediaCurrentTime}
+                  onChange={(e) => handleSeekMedia(parseFloat(e.target.value))}
+                  className="stage-video-scrubber"
+                  aria-label="Seek video timeline"
+                />
+                <span className="stage-video-time-text">{formatTime(mediaDuration)}</span>
+              </div>
+            )}
 
-            {/* Video preview & main playback controls (hidden when minimized to restore full plate view) */}
-            <div style={{ display: isVideoMinimized ? 'none' : 'block' }}>
-              {youtubeVideoId ? (
+            {/* Video preview & main playback controls (keep YouTube iframe mounted when minimized so audio keeps playing) */}
+            <div
+              style={
+                IS_PUBLIC_WEB && youtubeVideoId
+                  ? isVideoMinimized
+                    ? { height: 0, opacity: 0, overflow: 'hidden', pointerEvents: 'none' }
+                    : { display: 'block' }
+                  : { display: isVideoMinimized ? 'none' : 'block' }
+              }
+            >
+              {youtubeVideoId && IS_PUBLIC_WEB ? (
+                <div
+                  style={{
+                    position: 'relative',
+                    width: '100%',
+                    aspectRatio: '16/9',
+                    maxHeight: '230px',
+                    borderRadius: '0 0 16px 16px',
+                    overflow: 'hidden',
+                    background: '#09090e',
+                    borderTop: '1px solid rgba(255, 0, 0, 0.2)',
+                  }}
+                >
+                  <iframe
+                    src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?autoplay=1&rel=0&modestbranding=1`}
+                    title={mediaFileName || 'YouTube Player'}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    style={{ width: '100%', height: '100%', border: 0 }}
+                  />
+                </div>
+              ) : youtubeVideoId ? (
                 <div 
                   style={{ 
                     position: 'relative', 
