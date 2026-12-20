@@ -1214,12 +1214,6 @@ function App() {
     setIsVideoMinimized(false)
     setYoutubeUrl('')
     setSongHistory((prev) => recordYoutubeSong(prev, videoId, cleanTitle, 0))
-
-    // Automatically prompt 1-click current-tab audio sync on first YouTube play
-    // so patterns react in real time immediately (subsequent songs stay synced automatically).
-    if (!isTabAudioActive && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
-      void handleToggleTabAudio(true)
-    }
   }
 
   // Plays queue[index]; Spotify songs are matched to YouTube audio first.
@@ -1475,11 +1469,9 @@ function App() {
     } else {
       setIsTabAudioActive(false)
       setTabAudioTitle('')
-      setTabAudioError(
-        preferCurrentTab
-          ? 'Select the GuruShake tab in Chrome and make sure "Also share tab audio" is toggled ON.'
-          : 'No audio track shared. Pick a Chrome Tab (not Window/Screen) and enable "Also share tab audio".'
-      )
+      if (!res.hasAudio && res.success) {
+        setTabAudioError('Make sure "Also allow tab audio" is toggled ON.')
+      }
     }
   }
 
