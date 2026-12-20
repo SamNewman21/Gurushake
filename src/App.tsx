@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle, Waves, Compass, Box, Eye, HelpCircle, Globe, Cylinder, Pyramid, Diamond, Torus, Search, ListPlus, ListMusic, SkipBack, SkipForward, Heart, Monitor, Shield } from 'lucide-react'
+import { Play, Pause, RefreshCw, Layers, Sliders, Volume2, VolumeX, Zap, Palette, Star, Trash2, Bookmark, Mic, MicOff, Radio, Upload, Music, FileAudio, Video, Youtube, X, RotateCw, Activity, Sparkles, Scaling, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, ChevronDown, ArrowLeftRight, Home, Maximize2, Minimize2, ChevronLeft, ChevronRight, History, Square, Circle, Waves, Compass, Box, Eye, HelpCircle, Globe, Cylinder, Pyramid, Diamond, Torus, Search, ListPlus, ListMusic, SkipBack, SkipForward, Heart, Monitor, Shield, Camera, Shuffle } from 'lucide-react'
 
 const IS_PUBLIC_WEB = import.meta.env.VITE_PUBLIC_WEB === 'true'
 const RAW_DONATE_URL = (import.meta.env.VITE_DONATE_URL || '').trim()
@@ -260,6 +260,8 @@ function App() {
   const isDesktopApp = Boolean(typeof window !== 'undefined' && window.gurushakeDesktop?.isDesktop)
   const showSupportButton = Boolean(SAFE_DONATE_URL) && !isDesktopApp && !Capacitor.isNativePlatform()
   const [showThanksToast, setShowThanksToast] = useState<boolean>(false)
+  const [statusToast, setStatusToast] = useState<string | null>(null)
+  const statusToastTimerRef = useRef<number | null>(null)
   const [isTabAudioActive, setIsTabAudioActive] = useState<boolean>(false)
   const [tabAudioTitle, setTabAudioTitle] = useState<string>('')
   const [tabAudioError, setTabAudioError] = useState<string | null>(null)
@@ -602,6 +604,7 @@ function App() {
     try {
       const url = new URL(window.location.href)
       if (url.searchParams.get('thanks') === '1') {
+        setShowWelcome(false)
         setShowThanksToast(true)
         url.searchParams.delete('thanks')
         const cleanUrl = `${url.pathname}${url.search}${url.hash}`
@@ -612,6 +615,17 @@ function App() {
     } catch {
       // ignore URL parsing errors
     }
+  }, [])
+
+  const triggerStatusToast = useCallback((message: string) => {
+    setStatusToast(message)
+    if (statusToastTimerRef.current !== null) {
+      window.clearTimeout(statusToastTimerRef.current)
+    }
+    statusToastTimerRef.current = window.setTimeout(() => {
+      setStatusToast(null)
+      statusToastTimerRef.current = null
+    }, 2600)
   }, [])
 
   // Stop browser tab audio capture cleanly on unmount
@@ -1466,7 +1480,7 @@ function App() {
     }
   }
 
-  const handleEnterFromWelcome = (action: 'default' | '432hz' | 'mic' = 'default') => {
+  const handleEnterFromWelcome = (action: 'default' | '432hz' | 'mic' | 'zero-g' = 'default') => {
     setShowWelcome(false)
     if (action === '432hz') {
       if (isMediaPlaying) {
@@ -1475,12 +1489,86 @@ function App() {
       }
       setBaseFrequency(432)
       setN(3)
-      setM(3)
-      setParticleColor('#081191')
+      setM(5)
+      setParticleColor('#00f3ff')
       setIsPlaying(true)
       setIsAudioEnabled(true)
     } else if (action === 'mic') {
       handleToggleMic()
+    } else if (action === 'zero-g') {
+      setViewMode('zero-g-cube')
+      setN(4)
+      setM(5)
+      setBaseFrequency(528)
+      setTopoPalette('aurora')
+      setIsPlaying(true)
+    }
+  }
+
+  // One-click curated harmonic & palette shuffle
+  const handleSurpriseMe = () => {
+    triggerHaptic(ImpactStyle.Medium)
+    const harmonicPairs: Array<[number, number]> = [
+      [2, 5], [3, 5], [3, 7], [4, 5], [4, 7], [5, 8], [2, 7], [3, 8], [5, 6], [6, 9], [4, 9], [5, 9]
+    ]
+    const musicalFreqs = [174, 285, 360, 396, 417, 432, 528, 639, 741, 852, 963]
+    const [nextN, nextM] = harmonicPairs[Math.floor(Math.random() * harmonicPairs.length)]
+    const nextFreq = musicalFreqs[Math.floor(Math.random() * musicalFreqs.length)]
+    const nextPalette = TOPO_PALETTES[Math.floor(Math.random() * TOPO_PALETTES.length)]
+
+    setN(nextN)
+    setM(nextM)
+    setBaseFrequency(nextFreq)
+    setTopoPalette(nextPalette.id)
+    setIsPlaying(true)
+
+    if (viewMode === 'zero-g-cube') {
+      const nextShape = ZERO_G_SHAPES[Math.floor(Math.random() * ZERO_G_SHAPES.length)]
+      handleSelectZeroGShape(nextShape.id)
+      triggerStatusToast(`${nextShape.label} · ${nextFreq} Hz · ${nextPalette.label}`)
+    } else {
+      triggerStatusToast(`Mode (${nextN}, ${nextM}) · ${nextFreq} Hz · ${nextPalette.label}`)
+    }
+  }
+
+  // One-click crisp PNG snapshot of the live WebGL canvas
+  const handleTakeSnapshot = () => {
+    triggerHaptic(ImpactStyle.Medium)
+    const sourceCanvas = cymaticsCanvasRef.current
+    if (!sourceCanvas) {
+      triggerStatusToast('Switch to a 2D/3D visualizer view to capture a snapshot.')
+      return
+    }
+    try {
+      const out = document.createElement('canvas')
+      out.width = sourceCanvas.width
+      out.height = sourceCanvas.height
+      const ctx = out.getContext('2d')
+      if (!ctx) return
+
+      ctx.fillStyle = '#050505'
+      ctx.fillRect(0, 0, out.width, out.height)
+      ctx.drawImage(sourceCanvas, 0, 0)
+
+      // Subtle watermark signature in bottom-right corner
+      const fontSize = Math.max(13, Math.round(out.width * 0.014))
+      ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)'
+      ctx.textAlign = 'right'
+      ctx.textBaseline = 'bottom'
+      ctx.fillText(
+        `gurushake.com · ${resonantFrequency} Hz (${n}, ${m})`,
+        out.width - Math.round(fontSize * 1.1),
+        out.height - Math.round(fontSize * 0.9)
+      )
+
+      const link = document.createElement('a')
+      link.download = `gurushake-${resonantFrequency}hz-n${n}m${m}.png`
+      link.href = out.toDataURL('image/png')
+      link.click()
+      triggerStatusToast('Snapshot saved!')
+    } catch {
+      triggerStatusToast('Could not capture snapshot on this browser.')
     }
   }
 
@@ -3721,6 +3809,13 @@ function App() {
           </div>
         )}
 
+        {statusToast && !showThanksToast && (
+          <div className="thanks-toast status-toast" role="status" aria-live="polite">
+            <Sparkles size={13} style={{ color: '#00f3ff', flexShrink: 0 }} />
+            <span>{statusToast}</span>
+          </div>
+        )}
+
         {/* Zero-G container shape picker (only in the Zero-G view) */}
         {viewMode === 'zero-g-cube' && (
           <div className="zero-g-shape-bar" onClick={(e) => e.stopPropagation()} role="radiogroup" aria-label="3D shape">
@@ -3814,6 +3909,19 @@ function App() {
                   </p>
                 </div>
 
+                <div className="board-info-item board-info-shortcuts">
+                  <h4>Keyboard Shortcuts</h4>
+                  <div className="shortcut-chips">
+                    <span><kbd>Space</kbd> Play / Pause</span>
+                    <span><kbd>V</kbd> Switch View</span>
+                    <span><kbd>G</kbd> Zero-G</span>
+                    <span><kbd>Shift+G</kbd> 3D Shape</span>
+                    <span><kbd>\</kbd> Zen Mode</span>
+                    <span><kbd>[</kbd> <kbd>]</kbd> Panels</span>
+                    <span><kbd>H</kbd> Home</span>
+                  </div>
+                </div>
+
                 <div className="board-info-item board-info-legal">
                   <h4>
                     <Shield size={13} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '0.35rem', color: '#00f3ff' }} />
@@ -3903,6 +4011,23 @@ function App() {
             />
           )}
 
+          {/* Subtle Live Frequency & Mode HUD (especially useful in Zen mode) */}
+          {viewMode !== 'graph' && (
+            <div className="stage-live-hud" aria-hidden="true">
+              <span className={`stage-hud-dot ${isTabAudioActive || isMicEnabled || isMediaPlaying || isAudioEnabled ? 'is-live' : ''}`} />
+              <span className="stage-hud-freq">{resonantFrequency} Hz</span>
+              <span className="stage-hud-sep">·</span>
+              <span className="stage-hud-note">{getNoteName(resonantFrequency)}</span>
+              <span className="stage-hud-sep">·</span>
+              <span className="stage-hud-modes">({n}, {m})</span>
+              {(isTabAudioActive || isMicEnabled || isMediaPlaying || isAudioEnabled) && (
+                <span className="stage-hud-source">
+                  {isTabAudioActive ? 'TAB' : isMicEnabled ? 'MIC' : isMediaPlaying ? 'MEDIA' : 'TONE'}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Full Screen Drag Overlay */}
           {isDraggingFile && (
             <div className="center-stage-drag-overlay">
@@ -3973,6 +4098,26 @@ function App() {
           >
             <RotateCw size={14} />
             <span>360°</span>
+          </button>
+
+          <button
+            type="button"
+            className="pattern-bar-btn shuffle-btn"
+            onClick={handleSurpriseMe}
+            title="Shuffle Harmonic Mode, Frequency & Palette"
+          >
+            <Shuffle size={14} />
+            <span>SHUFFLE</span>
+          </button>
+
+          <button
+            type="button"
+            className="pattern-bar-btn snapshot-btn"
+            onClick={handleTakeSnapshot}
+            title="Save Crisp PNG Snapshot of Current Visual"
+          >
+            <Camera size={14} />
+            <span>SNAP</span>
           </button>
 
           <button
