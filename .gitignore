@@ -29,3 +29,8 @@ bin/
 release/
 cloudflared.yml
 
+# Local agent config & internal planning notes
+.claude/
+HOSTING_HANDOFF.md
+
+
