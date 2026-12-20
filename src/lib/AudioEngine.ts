@@ -518,7 +518,8 @@ export class AudioEngine {
   public async startTabAudio(
     onPitchDetected: (freq: number, energy?: number) => void,
     onEnded: () => void,
-    videoDomTarget?: HTMLVideoElement | null
+    videoDomTarget?: HTMLVideoElement | null,
+    options?: { preferCurrentTab?: boolean; mutePassthrough?: boolean }
   ): Promise<{ success: boolean; hasAudio: boolean; hasVideo: boolean; title?: string }> {
     this.init();
     if (!this.ctx) return { success: false, hasAudio: false, hasVideo: false };
@@ -527,16 +528,26 @@ export class AudioEngine {
     if (this.isMicActive) this.stopMic();
     if (this.isMediaActive) this.stopMedia();
 
+    const preferCurrentTab = Boolean(options?.preferCurrentTab);
+    const mutePassthrough = Boolean(options?.mutePassthrough ?? preferCurrentTab);
+
     try {
-      // Prompt user to select an open browser tab (e.g. YouTube)
-      const stream = await navigator.mediaDevices.getDisplayMedia({
+      // Prompt user to select an open browser tab (or the current GuruShake tab when syncing the YouTube player)
+      const displayConstraints: Record<string, unknown> = {
         video: true,
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl: false,
-        } as any,
-      });
+        },
+        selfBrowserSurface: 'include',
+        systemAudio: 'include',
+      };
+      if (preferCurrentTab) {
+        displayConstraints.preferCurrentTab = true;
+      }
+
+      const stream = await navigator.mediaDevices.getDisplayMedia(displayConstraints as DisplayMediaStreamOptions);
 
       const audioTracks = stream.getAudioTracks();
       if (audioTracks.length === 0) {
@@ -551,9 +562,16 @@ export class AudioEngine {
       this.tabAnalyserNode.fftSize = 2048;
       this.tabAnalyserNode.smoothingTimeConstant = 0.75;
 
-      // Route tab audio: tabSource -> tabAnalyserNode -> mediaGainNode -> speakers & recording stream
+      // Route tab audio into the analyser.
+      // When capturing the current tab (e.g. embedded YouTube IFrame Player), route through a 0-gain node
+      // so Chrome processes FFT frames without doubling/echoing audio that is already playing to speakers.
       this.tabSource.connect(this.tabAnalyserNode);
-      if (this.mediaGainNode) {
+      if (mutePassthrough) {
+        const silentGain = this.ctx.createGain();
+        silentGain.gain.value = 0;
+        this.tabAnalyserNode.connect(silentGain);
+        silentGain.connect(this.ctx.destination);
+      } else if (this.mediaGainNode) {
         this.tabAnalyserNode.connect(this.mediaGainNode);
       } else {
         this.tabAnalyserNode.connect(this.ctx.destination);

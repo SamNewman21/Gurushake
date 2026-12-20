@@ -5651,4 +5651,40 @@ input[type="range"]:hover::-webkit-slider-thumb {
   }
 }
 
+/* YouTube IFrame Player header 1-click Audio Sync button */
+.stage-sync-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 243, 255, 0.55);
+  background: rgba(0, 243, 255, 0.14);
+  color: #cffafe;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.stage-sync-pill-btn:hover {
+  background: rgba(0, 243, 255, 0.25);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 243, 255, 0.3);
+}
+
+.stage-sync-pill-btn.active {
+  border-color: rgba(34, 197, 94, 0.75);
+  background: rgba(34, 197, 94, 0.2);
+  color: #86efac;
+}
+
+.tab-audio-btn.pulse-sync {
+  border-color: rgba(0, 243, 255, 0.75);
+  background: linear-gradient(135deg, rgba(0, 243, 255, 0.18), rgba(168, 85, 247, 0.16));
+  box-shadow: 0 0 14px rgba(0, 243, 255, 0.2);
+}
+
+
 
