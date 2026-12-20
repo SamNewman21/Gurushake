@@ -5308,3 +5308,139 @@ input[type="range"]:hover::-webkit-slider-thumb {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Public Web: Support GuruShake pill button & Stripe thank-you toast */
+.support-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(236, 72, 153, 0.45);
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.18), rgba(168, 85, 247, 0.18));
+  color: #f9a8d4;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  backdrop-filter: blur(10px);
+}
+
+.support-pill-btn:hover {
+  border-color: rgba(236, 72, 153, 0.85);
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.3), rgba(168, 85, 247, 0.3));
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(236, 72, 153, 0.3);
+}
+
+.thanks-toast {
+  position: fixed;
+  top: 4.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.95rem;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 243, 255, 0.45);
+  background: rgba(12, 14, 22, 0.92);
+  color: #f8fafc;
+  font-size: 0.78rem;
+  font-weight: 600;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 243, 255, 0.2);
+  backdrop-filter: blur(12px);
+}
+
+.thanks-toast-icon {
+  color: #f472b6;
+  flex-shrink: 0;
+}
+
+.thanks-toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0.15rem;
+  margin-left: 0.2rem;
+}
+
+.thanks-toast-close:hover {
+  color: #ffffff;
+}
+
+/* Public Web: Browser Tab Audio capture box */
+.tab-audio-capture-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.tab-audio-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.62rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 243, 255, 0.4);
+  background: rgba(0, 243, 255, 0.1);
+  color: #e0f2fe;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.tab-audio-btn:hover {
+  border-color: rgba(0, 243, 255, 0.75);
+  background: rgba(0, 243, 255, 0.18);
+  color: #ffffff;
+}
+
+.tab-audio-btn.active {
+  border-color: rgba(34, 197, 94, 0.75);
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+.tab-audio-hint {
+  font-size: 0.68rem;
+  line-height: 1.4;
+  color: #94a3b8;
+}
+
+/* Info modal: Legal & Safety footer block */
+.board-info-legal {
+  grid-column: 1 / -1;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 0.75rem;
+}
+
+.board-info-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.board-info-legal-links a {
+  color: #00f3ff;
+  text-decoration: none;
+}
+
+.board-info-legal-links a:hover {
+  text-decoration: underline;
+}
+

@@ -124,14 +124,14 @@ function startLocalDesktopServer() {
         if (pathname === '/api/yt-load') {
           const rawUrl = parsedUrl.searchParams.get('url')
           if (!rawUrl) {
-            res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' })
+            res.writeHead(400, { 'Content-Type': 'application/json' })
             res.end(JSON.stringify({ success: false, error: 'Missing "url" parameter' }))
             return
           }
 
           const videoId = extractVideoId(rawUrl)
           if (!videoId) {
-            res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' })
+            res.writeHead(400, { 'Content-Type': 'application/json' })
             res.end(JSON.stringify({ success: false, error: 'Invalid YouTube URL or Video ID' }))
             return
           }
@@ -189,7 +189,7 @@ function startLocalDesktopServer() {
             } catch {}
           }
 
-          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' })
+          res.writeHead(200, { 'Content-Type': 'application/json' })
           res.end(
             JSON.stringify({
               success: true,
@@ -206,7 +206,7 @@ function startLocalDesktopServer() {
         if (pathname === '/api/music/lookup' || pathname === '/api/music/match') {
           const { ytDlpPath } = await ensureDirsAndBinary()
           const { status, body } = await handleMusicApi(pathname, parsedUrl.searchParams, ytDlpPath)
-          res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' })
+          res.writeHead(status, { 'Content-Type': 'application/json' })
           res.end(JSON.stringify(body))
           return
         }
@@ -215,7 +215,6 @@ function startLocalDesktopServer() {
         if (pathname === '/api/yt-recent') {
           const { cacheDir } = getStoragePaths()
           res.setHeader('Content-Type', 'application/json')
-          res.setHeader('Access-Control-Allow-Origin', '*')
           if (!fs.existsSync(cacheDir)) {
             res.writeHead(200)
             res.end(JSON.stringify({ success: true, items: [] }))
@@ -262,9 +261,9 @@ function startLocalDesktopServer() {
         // 3. GET /api/yt-audio?id=<videoId>
         if (pathname === '/api/yt-audio') {
           const videoId = parsedUrl.searchParams.get('id')
-          if (!videoId) {
-            res.writeHead(400)
-            res.end('Missing "id" parameter')
+          if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+            res.writeHead(400, { 'Content-Type': 'text/plain' })
+            res.end('Invalid or missing "id" parameter')
             return
           }
 
@@ -285,14 +284,46 @@ function startLocalDesktopServer() {
           const stat = fs.statSync(audioFile)
           const range = req.headers.range
 
-          res.setHeader('Access-Control-Allow-Origin', '*')
           res.setHeader('Accept-Ranges', 'bytes')
           res.setHeader('Content-Type', mimeType)
 
           if (range) {
-            const parts = range.replace(/bytes=/, '').split('-')
-            const start = parseInt(parts[0], 10)
-            const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1
+            const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim())
+            if (!match || (match[1] === '' && match[2] === '')) {
+              res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` })
+              res.end()
+              return
+            }
+
+            let start
+            let end
+            if (match[1] === '') {
+              const suffixLength = parseInt(match[2], 10)
+              if (!Number.isInteger(suffixLength) || suffixLength <= 0) {
+                res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` })
+                res.end()
+                return
+              }
+              start = Math.max(0, stat.size - suffixLength)
+              end = stat.size - 1
+            } else {
+              start = parseInt(match[1], 10)
+              end = match[2] ? parseInt(match[2], 10) : stat.size - 1
+            }
+
+            if (
+              !Number.isInteger(start) ||
+              !Number.isInteger(end) ||
+              start < 0 ||
+              end < start ||
+              start >= stat.size
+            ) {
+              res.writeHead(416, { 'Content-Range': `bytes */${stat.size}` })
+              res.end()
+              return
+            }
+
+            end = Math.min(end, stat.size - 1)
             const chunkSize = end - start + 1
 
             res.writeHead(206, {
@@ -308,13 +339,25 @@ function startLocalDesktopServer() {
         }
 
         // 4. Static Asset Server for production dist/
-        let safePath = path.normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, '')
-        if (safePath === '/' || safePath === '\\') {
-          safePath = '/index.html'
+        let decodedPath
+        try {
+          decodedPath = decodeURIComponent(pathname)
+        } catch {
+          res.writeHead(400, { 'Content-Type': 'text/plain' })
+          res.end('Bad Request')
+          return
         }
-        let filePath = path.join(distDir, safePath)
+
+        const resolvedDist = path.resolve(distDir)
+        const relPath = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^[/\\]+/, '')
+        let filePath = path.resolve(resolvedDist, relPath)
+        if (filePath !== resolvedDist && !filePath.startsWith(resolvedDist + path.sep)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain' })
+          res.end('Forbidden')
+          return
+        }
         if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-          filePath = path.join(distDir, 'index.html')
+          filePath = path.join(resolvedDist, 'index.html')
         }
 
         if (fs.existsSync(filePath)) {
@@ -329,7 +372,7 @@ function startLocalDesktopServer() {
       } catch (err) {
         console.error('[GuruShake Desktop Server Error]:', err)
         if (!res.headersSent) {
-          res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' })
+          res.writeHead(500, { 'Content-Type': 'application/json' })
           res.end(JSON.stringify({ success: false, error: err?.message || 'Internal Server Error' }))
         }
       }
