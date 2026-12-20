@@ -5340,7 +5340,7 @@ input[type="range"]:hover::-webkit-slider-thumb {
   top: 4.5rem;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 1200;
+  z-index: 2500;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -5443,4 +5443,212 @@ input[type="range"]:hover::-webkit-slider-thumb {
 .board-info-legal-links a:hover {
   text-decoration: underline;
 }
+
+/* ==========================================================================
+   UI Polish & Experience Upgrades
+   ========================================================================== */
+
+/* Elevated panel glassmorphism & top specular sheen */
+.side-panel {
+  background: linear-gradient(180deg, rgba(19, 20, 28, 0.84) 0%, rgba(11, 12, 17, 0.88) 100%);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.pattern-playback-bar {
+  box-shadow:
+    0 10px 32px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.pattern-bar-btn.shuffle-btn:hover {
+  border-color: rgba(168, 85, 247, 0.65);
+  background: rgba(168, 85, 247, 0.16);
+  color: #e9d5ff;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.25);
+}
+
+.pattern-bar-btn.snapshot-btn:hover {
+  border-color: rgba(0, 243, 255, 0.65);
+  background: rgba(0, 243, 255, 0.14);
+  color: #cffafe;
+  box-shadow: 0 0 14px rgba(0, 243, 255, 0.24);
+}
+
+/* Upgraded Welcome Hero */
+.welcome-logo-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 20px;
+  object-fit: cover;
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+}
+
+.welcome-header-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.welcome-subtitle {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: #94a3b8;
+  letter-spacing: 0.02em;
+}
+
+.welcome-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin-top: -0.25rem;
+}
+
+.welcome-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.82rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.welcome-quick-btn:hover {
+  border-color: rgba(0, 243, 255, 0.55);
+  background: rgba(0, 243, 255, 0.12);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(0, 243, 255, 0.18);
+}
+
+.welcome-skip-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  color: #64748b;
+  cursor: pointer;
+  user-select: none;
+  margin-top: -0.25rem;
+}
+
+.welcome-skip-row input {
+  accent-color: #00f3ff;
+  cursor: pointer;
+}
+
+.welcome-skip-row:hover {
+  color: #94a3b8;
+}
+
+/* Floating Live Frequency HUD Pill on Center Stage */
+.stage-live-hud {
+  position: absolute;
+  left: 1rem;
+  bottom: 1rem;
+  z-index: 8;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.36rem 0.72rem;
+  border-radius: 999px;
+  background: rgba(10, 12, 18, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  letter-spacing: 0.02em;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}
+
+.stage-hud-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.55);
+}
+
+.stage-hud-dot.is-live {
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+}
+
+.stage-hud-freq {
+  color: #ffffff;
+}
+
+.stage-hud-note {
+  color: #00f3ff;
+}
+
+.stage-hud-sep {
+  color: rgba(148, 163, 184, 0.45);
+}
+
+.stage-hud-modes {
+  color: #94a3b8;
+}
+
+.stage-hud-source {
+  margin-left: 0.15rem;
+  padding: 0.1rem 0.38rem;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.18);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  color: #86efac;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+/* Info modal: Keyboard shortcuts strip */
+.board-info-shortcuts {
+  grid-column: 1 / -1;
+}
+
+.shortcut-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.75rem;
+  margin-top: 0.35rem;
+  font-size: 0.72rem;
+  color: #cbd5e1;
+}
+
+.shortcut-chips kbd {
+  display: inline-block;
+  padding: 0.12rem 0.38rem;
+  margin-right: 0.25rem;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: #00f3ff;
+}
+
+@media (max-width: 768px) {
+  .stage-live-hud {
+    display: none;
+  }
+}
+
 
