@@ -245,7 +245,7 @@ function App() {
     }
   }
   const [show3DSurface, setShow3DSurface] = useState<boolean>(true)
-  const [show3DWireframe, setShow3DWireframe] = useState<boolean>(true)
+  const [show3DWireframe, setShow3DWireframe] = useState<boolean>(false)
   const [show3DContours, setShow3DContours] = useState<boolean>(true)
   const [showHoloFrame, setShowHoloFrame] = useState<boolean>(true)
   const [cameraPreset, setCameraPreset] = useState<CameraAnglePreset>('iso')
