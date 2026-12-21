@@ -5688,5 +5688,123 @@ input[type="range"]:hover::-webkit-slider-thumb {
   box-shadow: 0 0 14px rgba(0, 243, 255, 0.2);
 }
 
+/* ==========================================================================
+   Fluid Responsive Layout Across All Screen Sizes (Desktop, Laptop, Tablet, Mobile)
+   ========================================================================== */
+.app-container {
+  padding: clamp(0.5rem, 0.9vw, 1rem);
+  gap: clamp(0.65rem, 1.1vw, 1.35rem);
+}
+
+.side-panel {
+  width: clamp(272px, 22.5vw, 345px);
+  height: calc(100vh - clamp(1rem, 1.8vw, 2rem));
+  padding: clamp(0.85rem, 1vw, 1.15rem) clamp(0.75rem, 0.9vw, 1.1rem);
+}
+
+.side-panel.left-panel.collapsed,
+.side-panel.docked-left.collapsed {
+  margin-right: calc(-1 * clamp(0.65rem, 1.1vw, 1.35rem)) !important;
+}
+
+.side-panel.right-panel.collapsed,
+.side-panel.docked-right.collapsed {
+  margin-left: calc(-1 * clamp(0.65rem, 1.1vw, 1.35rem)) !important;
+}
+
+.center-stage {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+/* Top HUD bar & View Switcher: never clip left or right on any width */
+.plate-hud-top-bar {
+  flex-wrap: wrap;
+  row-gap: 0.35rem;
+  column-gap: 0.35rem;
+  justify-content: center;
+  padding: 0 0.2rem;
+}
+
+.plate-dim-toggle {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.zero-g-shape-bar {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  border-radius: 18px;
+}
+
+.pattern-playback-bar {
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(0.25rem, 0.45vw, 0.45rem);
+}
+
+@media (max-width: 1480px) {
+  .plate-dim-btn {
+    padding: 0.26rem 0.48rem;
+    font-size: 0.58rem;
+    gap: 0.25rem;
+  }
+
+  .board-info-pill-btn,
+  .support-pill-btn {
+    padding: 0.3rem 0.58rem;
+    font-size: 0.62rem;
+  }
+
+  .zero-g-shape-btn {
+    padding: 0.24rem 0.48rem;
+    font-size: 0.58rem;
+    gap: 0.24rem;
+  }
+
+  .pattern-bar-btn {
+    padding: 0.36rem 0.62rem;
+    font-size: 0.64rem;
+    gap: 0.28rem;
+  }
+}
+
+@media (max-width: 1120px) and (min-width: 901px) {
+  .side-panel {
+    width: 248px;
+    padding: 0.75rem 0.65rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .plate-hud-top-bar {
+    padding: 0 0.15rem;
+  }
+
+  .plate-dim-btn {
+    padding: 0.24rem 0.42rem;
+    font-size: 0.56rem;
+  }
+
+  .zero-g-shape-bar {
+    gap: 0.15rem;
+    padding: 0.18rem 0.25rem;
+  }
+
+  .zero-g-shape-btn {
+    padding: 0.22rem 0.42rem;
+    font-size: 0.56rem;
+  }
+
+  .pattern-bar-btn {
+    padding: 0.34rem 0.52rem;
+    font-size: 0.6rem;
+  }
+}
+
+
 
 
