@@ -440,13 +440,13 @@ const HOLO_FRAME_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vViewDir;
 
   void main() {
-    float fresnel = pow(1.0 - abs(dot(normalize(vViewNormal), normalize(vViewDir))), 1.7);
+    float fresnel = pow(1.0 - abs(dot(normalize(vViewNormal), normalize(vViewDir))), 2.2);
 
-    vec3 glassCore = vec3(0.04, 0.20, 0.30);
-    vec3 holoRim = vec3(0.18, 0.92, 1.0);
-    vec3 col = mix(glassCore, holoRim, clamp(0.28 + 0.72 * fresnel, 0.0, 1.0));
+    vec3 glassCore = vec3(0.08, 0.22, 0.32);
+    vec3 holoRim = vec3(0.55, 0.88, 1.0);
+    vec3 col = mix(glassCore, holoRim, clamp(0.25 + 0.75 * fresnel, 0.0, 1.0));
 
-    float alpha = clamp(0.30 + 0.34 * fresnel, 0.0, 0.68);
+    float alpha = clamp(0.09 + 0.18 * fresnel, 0.0, 0.30);
     gl_FragColor = vec4(col, alpha);
   }
 `
@@ -475,29 +475,29 @@ const HOLO_GLASS_FRAGMENT_SHADER = /* glsl */ `
 
   void main() {
     vec3 normP = clamp(vLocalPos / max(0.01, uCubeHalf), -1.0, 1.0);
-    float fresnel = pow(1.0 - abs(dot(normalize(vViewNormal), normalize(vViewDir))), 2.6);
+    float fresnel = pow(1.0 - abs(dot(normalize(vViewNormal), normalize(vViewDir))), 3.8);
 
     vec3 absP = abs(normP);
     vec2 faceUV = absP.x > 0.985 ? normP.yz : (absP.y > 0.985 ? normP.xz : normP.xy);
-    float edgeFade = smoothstep(0.88, 1.0, max(abs(faceUV.x), abs(faceUV.y)));
+    float edgeFade = smoothstep(0.92, 1.0, max(abs(faceUV.x), abs(faceUV.y)));
 
-    vec3 holoTint = vec3(0.08, 0.82, 0.98);
-    float alpha = 0.008 + 0.036 * fresnel + 0.022 * edgeFade;
+    vec3 holoTint = vec3(0.55, 0.86, 1.0);
+    float alpha = 0.022 * fresnel + 0.014 * edgeFade;
 
     gl_FragColor = vec4(holoTint, alpha);
   }
 `
 
-// Ultra-light Fresnel glass shell for the curved / slanted Zero-G containers
+// Crystal-clear rim-only Fresnel glass shell for curved / slanted Zero-G containers
 const HOLO_SHELL_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vLocalPos;
   varying vec3 vViewNormal;
   varying vec3 vViewDir;
 
   void main() {
-    float fresnel = pow(1.0 - abs(dot(normalize(vViewNormal), normalize(vViewDir))), 2.4);
-    vec3 holoTint = vec3(0.08, 0.82, 0.98);
-    gl_FragColor = vec4(holoTint, 0.006 + 0.05 * fresnel);
+    float fresnel = pow(1.0 - abs(dot(normalize(vViewNormal), normalize(vViewDir))), 4.2);
+    vec3 holoTint = vec3(0.55, 0.86, 1.0);
+    gl_FragColor = vec4(holoTint, 0.045 * fresnel);
   }
 `
 
@@ -552,12 +552,9 @@ function buildShapeFrame(shape: Exclude<ZeroGShape, 'cube'>): { group: THREE.Gro
     case 'sphere': {
       const R = d.sphereR * W
       glassGeo = new THREE.SphereGeometry(R, 64, 40)
-      circle(0, 0, 0, X, Y, R) // equator
-      for (const lat of [-0.55, 0.55]) circle(0, 0, R * lat, X, Y, R * Math.sqrt(1 - lat * lat))
-      for (let k = 0; k < 3; k++) {
-        const a = (k / 3) * Math.PI
-        circle(0, 0, 0, [Math.cos(a), Math.sin(a), 0], Z, R) // meridians
-      }
+      circle(0, 0, 0, X, Y, R) // subtle equator
+      circle(0, 0, 0, X, Z, R) // clean meridian 1
+      circle(0, 0, 0, Y, Z, R) // clean meridian 2
       break
     }
     case 'cylinder': {
@@ -565,12 +562,8 @@ function buildShapeFrame(shape: Exclude<ZeroGShape, 'cube'>): { group: THREE.Gro
       const H = d.cylH * W
       glassGeo = new THREE.CylinderGeometry(R, R, H * 2, 72, 1, false)
       glassGeo.rotateX(Math.PI / 2)
-      circle(0, 0, H, X, Y, R)
-      circle(0, 0, -H, X, Y, R)
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2
-        lineVerts.push(Math.cos(a) * R, Math.sin(a) * R, -H, Math.cos(a) * R, Math.sin(a) * R, H)
-      }
+      circle(0, 0, H, X, Y, R) // top rim only — unobstructed art inside
+      circle(0, 0, -H, X, Y, R) // bottom rim
       break
     }
     case 'pyramid': {
@@ -608,15 +601,8 @@ function buildShapeFrame(shape: Exclude<ZeroGShape, 'cube'>): { group: THREE.Gro
       const R = d.torR * W
       const A = d.torA * W
       glassGeo = new THREE.TorusGeometry(R, A, 40, 128)
-      circle(0, 0, 0, X, Y, R + A, 160) // outer rim
-      circle(0, 0, 0, X, Y, R - A, 120) // inner rim
-      circle(0, 0, A, X, Y, R, 140) // top ridge
-      circle(0, 0, -A, X, Y, R, 140) // bottom ridge
-      for (let k = 0; k < 10; k++) {
-        const a = (k / 10) * Math.PI * 2
-        const dir: [number, number, number] = [Math.cos(a), Math.sin(a), 0]
-        circle(dir[0] * R, dir[1] * R, 0, dir, Z, A, 48) // tube rings
-      }
+      circle(0, 0, 0, X, Y, R + A, 160) // clean outer silhouette rim
+      circle(0, 0, 0, X, Y, R - A, 120) // clean inner silhouette rim
       break
     }
   }
@@ -636,9 +622,10 @@ function buildShapeFrame(shape: Exclude<ZeroGShape, 'cube'>): { group: THREE.Gro
   const lineGeo = new THREE.BufferGeometry()
   lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(lineVerts, 3))
   const lineMat = new THREE.LineBasicMaterial({
-    color: new THREE.Color(0.28, 0.94, 1.0),
+    color: new THREE.Color(0.65, 0.88, 1.0),
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.18,
+    blending: THREE.AdditiveBlending,
     depthWrite: false,
   })
   const lines = new THREE.LineSegments(lineGeo, lineMat)
@@ -780,9 +767,9 @@ function buildHologramCubeAssembly(): {
   const E = B + 0.0003
   for (const s1 of signs) {
     for (const s2 of signs) {
-      pushSeg(-E, s1 * E, s2 * E, E, s1 * E, s2 * E, 0.28, 0.94, 1.0)
-      pushSeg(s1 * E, -E, s2 * E, s1 * E, E, s2 * E, 0.28, 0.94, 1.0)
-      pushSeg(s1 * E, s2 * E, -E, s1 * E, s2 * E, E, 0.28, 0.94, 1.0)
+      pushSeg(-E, s1 * E, s2 * E, E, s1 * E, s2 * E, 0.65, 0.88, 1.0)
+      pushSeg(s1 * E, -E, s2 * E, s1 * E, E, s2 * E, 0.65, 0.88, 1.0)
+      pushSeg(s1 * E, s2 * E, -E, s1 * E, s2 * E, E, 0.65, 0.88, 1.0)
     }
   }
 
@@ -792,7 +779,8 @@ function buildHologramCubeAssembly(): {
   const edgeLineMat = new THREE.LineBasicMaterial({
     vertexColors: true,
     transparent: true,
-    opacity: 0.58,
+    opacity: 0.20,
+    blending: THREE.AdditiveBlending,
     depthWrite: false,
   })
   disposables.push(edgeLineGeo, edgeLineMat)
@@ -877,7 +865,7 @@ export const CymaticsPlate = ({
   waveSpeed = 1.0,
   topoPalette = 'spectrum',
   show3DSurface = true,
-  show3DWireframe = true,
+  show3DWireframe = false,
   show3DContours = true,
   showHoloFrame = true,
   zeroGShape = 'cube',
