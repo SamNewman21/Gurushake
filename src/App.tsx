@@ -1214,12 +1214,6 @@ function App() {
     setIsVideoMinimized(false)
     setYoutubeUrl('')
     setSongHistory((prev) => recordYoutubeSong(prev, videoId, cleanTitle, 0))
-
-    // Automatically prompt 1-click current-tab audio sync on first YouTube play
-    // so patterns react in real time immediately (subsequent songs stay synced automatically).
-    if (!isTabAudioActive && navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function') {
-      void handleToggleTabAudio(true)
-    }
   }
 
   // Plays queue[index]; Spotify songs are matched to YouTube audio first.
@@ -1475,11 +1469,9 @@ function App() {
     } else {
       setIsTabAudioActive(false)
       setTabAudioTitle('')
-      setTabAudioError(
-        preferCurrentTab
-          ? 'Select the GuruShake tab in Chrome and make sure "Also share tab audio" is toggled ON.'
-          : 'No audio track shared. Pick a Chrome Tab (not Window/Screen) and enable "Also share tab audio".'
-      )
+      if (!res.hasAudio && res.success) {
+        setTabAudioError('Make sure "Also allow tab audio" is toggled ON.')
+      }
     }
   }
 
@@ -1641,11 +1633,42 @@ function App() {
         out.height - Math.round(fontSize * 0.9)
       )
 
-      const link = document.createElement('a')
-      link.download = `gurushake-${resonantFrequency}hz-n${n}m${m}.png`
-      link.href = out.toDataURL('image/png')
-      link.click()
-      triggerStatusToast('Snapshot saved!')
+      const fileName = `gurushake-${resonantFrequency}hz-n${n}m${m}.png`
+
+      out.toBlob(async (blob) => {
+        if (!blob) {
+          triggerStatusToast('Could not capture snapshot on this browser.')
+          return
+        }
+
+        // On mobile (iOS Safari / Android), use the native Share Sheet ("Save Image" / AirDrop / Social)
+        // instead of Safari's clunky data: download popup.
+        const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0
+        const pngFile = new File([blob], fileName, { type: 'image/png' })
+        if (isTouchDevice && navigator.share && navigator.canShare?.({ files: [pngFile] })) {
+          try {
+            await navigator.share({
+              files: [pngFile],
+              title: 'GuruShake',
+            })
+            triggerStatusToast('Snapshot ready!')
+            return
+          } catch (shareErr) {
+            if ((shareErr as Error)?.name === 'AbortError') return
+            // Fall through to standard blob download if share failed
+          }
+        }
+
+        const blobUrl = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.download = fileName
+        link.href = blobUrl
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2500)
+        triggerStatusToast('Snapshot saved!')
+      }, 'image/png')
     } catch {
       triggerStatusToast('Could not capture snapshot on this browser.')
     }
@@ -4235,7 +4258,7 @@ function App() {
 
           <button
             type="button"
-            className={`pattern-bar-btn shape-btn ${isLeftCollapsed && isRightCollapsed ? 'active' : ''}`}
+            className={`pattern-bar-btn shape-btn zen-btn ${isLeftCollapsed && isRightCollapsed ? 'active' : ''}`}
             onClick={() => {
               triggerHaptic(ImpactStyle.Light)
               const nextCollapsed = !(isLeftCollapsed && isRightCollapsed)
