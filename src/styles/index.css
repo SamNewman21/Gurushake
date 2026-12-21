@@ -5646,8 +5646,10 @@ input[type="range"]:hover::-webkit-slider-thumb {
 }
 
 @media (max-width: 768px) {
-  .stage-live-hud {
-    display: none;
+  .stage-live-hud,
+  .floating-expand-tab,
+  .pattern-bar-btn.zen-btn {
+    display: none !important;
   }
 }
 
